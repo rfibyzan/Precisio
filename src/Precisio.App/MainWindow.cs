@@ -1,0 +1,840 @@
+using System.Globalization;
+using Precisio.App.Editor;
+using Precisio.App.Resources;
+using Precisio.App.Ui;
+using Precisio.Core.Clicking;
+using Precisio.Core.Hotkeys;
+using Precisio.Core.Input;
+using Precisio.Core.Macros;
+using Precisio.Win32;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Dwm;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.UI.Controls;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace Precisio.App;
+
+/// <summary>The main window: the auto clicker. Layout and colours follow docs/design/Precisio-UI.figcraft.</summary>
+/// <remarks>Needs Windows 10 version 1809: per-monitor DPI APIs. <see cref="Program"/> checks before creating it.</remarks>
+[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
+internal sealed unsafe partial class MainWindow : Window
+{
+    private const string ClassName = "Precisio.Main";
+
+    private const WINDOW_STYLE Style = WINDOW_STYLE.WS_OVERLAPPED | WINDOW_STYLE.WS_CAPTION | WINDOW_STYLE.WS_SYSMENU
+        | WINDOW_STYLE.WS_MINIMIZEBOX | WINDOW_STYLE.WS_CLIPCHILDREN;
+
+    private const uint ClickerFinishedMessage = PInvoke.WM_APP + 1;
+    private const uint HotkeyMessage = PInvoke.WM_APP + 2;
+    private const uint MacroFinishedMessage = PInvoke.WM_APP + 3;
+
+    /// <summary>Posted when the editor closes, so its rows are garbage by the time the GC runs.</summary>
+    private const uint EditorGoneMessage = PInvoke.WM_APP + 4;
+    private const int ProbeHotkeyId = 1;
+
+    /// <summary>Esc with each combination of Alt, Ctrl, Shift and Win (the MOD_* bits 1-8) takes the id first + bits.</summary>
+    private const int EmergencyFallbackFirstId = 0x10;
+    private const int EmergencyFallbackCount = 16;
+    private const nuint StatusTimer = 1;
+    private const uint StatusRefreshMs = 250;
+
+    private const int IdOk = 1;
+
+    private readonly List<OwnerButton> _buttons = [];
+    private readonly List<TextField> _fields = [];
+
+    private OwnerButton _tabAutoClicker = null!;
+    private OwnerButton _tabMacro = null!;
+    private TextField _hours = null!;
+    private TextField _minutes = null!;
+    private TextField _seconds = null!;
+    private TextField _milliseconds = null!;
+    private TextField _intervalJitter = null!;
+    private OwnerButton _buttonSelect = null!;
+    private OwnerButton _clickTypeSelect = null!;
+    private OwnerButton _repeatUntilStopped = null!;
+    private OwnerButton _repeatCountMode = null!;
+    private TextField _repeatCount = null!;
+    private OwnerButton _positionCursor = null!;
+    private OwnerButton _positionFixed = null!;
+    private TextField _x = null!;
+    private TextField _y = null!;
+    private TextField _positionJitter = null!;
+    private OwnerButton _pick = null!;
+    private OwnerButton _start = null!;
+
+    private Palette _palette = Palette.FromSystem();
+    private Fonts _fonts = null!;
+    private uint _dpi = 96;
+
+    /// <summary>Created in <see cref="Initialize"/>; messages sent while the window is being created find it null.</summary>
+    private TitleBar? _titleBar;
+
+    private MouseButton _mouseButton = MouseButton.Left;
+    private ClickType _clickType = ClickType.Single;
+    private RepeatMode _repeatMode = RepeatMode.UntilStopped;
+    private PositionMode _positionMode = PositionMode.Cursor;
+
+    private ClickerSession? _session;
+    private ClickerSession? _lastSession;
+    private HotkeyFilter _hotkeys = null!;
+    private KeyboardHook? _keyboardHook;
+    private bool _alwaysOnTop;
+    private bool _showFastIntervalWarning;
+
+    /// <summary>How many dialogs or menus with their own message loop are open; see <see cref="Modal{T}"/>.</summary>
+    private int _modalDepth;
+    private Message? _message;
+
+    private MainWindow()
+    {
+    }
+
+    private enum Tone
+    {
+        Warning,
+        Error,
+    }
+
+    private bool IsRunning => _session is not null || _macroSession is not null;
+
+    public static MainWindow Show()
+    {
+        RegisterClass(ClassName, ArrowCursor);
+        var window = new MainWindow();
+        window.Create(ClassName, Strings.AppTitle, Style, default,
+            PInvoke.CW_USEDEFAULT, PInvoke.CW_USEDEFAULT, 0, 0);
+        window.Initialize();
+        PInvoke.ShowWindow(window.Handle, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
+        return window;
+    }
+
+    private void Initialize()
+    {
+        _dpi = PInvoke.GetDpiForWindow(Handle);
+        _fonts = new Fonts(_dpi);
+        WindowTheme.ApplyTitleBar(Handle, _palette);
+        // Record joins with the recorder.
+        KeyChord startStop = HotkeyFilter.Defaults[HotkeyAction.StartStop];
+        KeyChord play = HotkeyFilter.Defaults[HotkeyAction.Play];
+        _hotkeys = new HotkeyFilter(
+            new Dictionary<HotkeyAction, KeyChord>
+            {
+                [HotkeyAction.StartStop] = startStop,
+                [HotkeyAction.Play] = play,
+                [HotkeyAction.Emergency] = HotkeyFilter.Defaults[HotkeyAction.Emergency],
+            },
+            new AsyncKeyState());
+        _keyboardHook = new KeyboardHook(OnKey);
+
+        // The hook wins over hotkeys other programs registered, so a clash only costs that program its hotkey.
+        // Registering and releasing at once is the only way to find out whether one has.
+        foreach (KeyChord chord in new[] { startStop, play })
+        {
+            if (PInvoke.RegisterHotKey(Handle, ProbeHotkeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, chord.Keys[^1].VirtualKey))
+            {
+                PInvoke.UnregisterHotKey(Handle, ProbeHotkeyId);
+            }
+            else
+            {
+                _message = new Message(string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
+                break;
+            }
+        }
+
+        // Before the other controls: creation order is the Tab order.
+        _titleBar = new TitleBar(Handle, TitleButtons.Pin | TitleButtons.Minimize | TitleButtons.Close,
+            resizable: false, firstId: 50, OnTitleButton)
+        {
+            Title = Strings.AppTitle,
+        };
+        _titleBar.ApplyFrame();
+        CreateControls();
+
+        UpdateEnabledState();
+        Layout(resizeWindow: true);
+    }
+
+    protected override LRESULT OnMessage(uint message, WPARAM wParam, LPARAM lParam)
+    {
+        if (_titleBar is not null && _titleBar.TryHandleMessage(message, wParam, lParam, out LRESULT handled))
+        {
+            return handled;
+        }
+
+        switch (message)
+        {
+            case PInvoke.WM_ERASEBKGND:
+                return (LRESULT)1;
+
+            case PInvoke.WM_PAINT:
+                Paint();
+                return default;
+
+            case PInvoke.WM_DRAWITEM:
+                if (_titleBar?.TryDrawItem((DRAWITEMSTRUCT*)lParam.Value, _palette, _fonts, _dpi) != true)
+                {
+                    DrawButton((DRAWITEMSTRUCT*)lParam.Value);
+                }
+
+                return (LRESULT)1;
+
+            case PInvoke.WM_CTLCOLOREDIT:
+            case PInvoke.WM_CTLCOLORSTATIC:
+                return ColorEdit((HDC)(nint)wParam.Value, enabled: message == PInvoke.WM_CTLCOLOREDIT);
+
+            case PInvoke.WM_COMMAND:
+                if (_titleBar?.TryCommand((int)(wParam.Value & 0xFFFF), (uint)((wParam.Value >> 16) & 0xFFFF)) != true)
+                {
+                    OnCommand((int)(wParam.Value & 0xFFFF), (uint)((wParam.Value >> 16) & 0xFFFF));
+                }
+
+                return default;
+
+            case PInvoke.WM_LBUTTONDOWN:
+                FocusFieldAt((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
+                return default;
+
+            case HotkeyMessage:
+                OnHotkey((HotkeyAction)wParam.Value);
+                return default;
+
+            case PInvoke.WM_HOTKEY when wParam.Value - EmergencyFallbackFirstId < EmergencyFallbackCount:
+                if (_hotkeys.ShouldHonorRegisteredEmergency((uint)PInvoke.GetMessageTime()))
+                {
+                    OnHotkey(HotkeyAction.Emergency);
+                }
+
+                return default;
+
+            case PInvoke.WM_TIMER when wParam.Value == StatusTimer:
+                InvalidateStatus();
+                return default;
+
+            case ClickerFinishedMessage:
+                OnClickerFinished();
+                return default;
+
+            case MacroFinishedMessage:
+                OnMacroFinished();
+                return default;
+
+            case PInvoke.WM_SETTINGCHANGE when WindowTheme.IsColorSchemeChange(lParam):
+                _palette = Palette.FromSystem();
+                WindowTheme.ApplyTitleBar(Handle, _palette);
+                RedrawAll();
+                return default;
+
+            case PInvoke.WM_DPICHANGED:
+                OnDpiChanged((uint)((wParam.Value >> 16) & 0xFFFF), (RECT*)lParam.Value);
+                return default;
+
+            case EditorGoneMessage:
+                EditorWindow.ReturnMemory();
+                return default;
+
+            case PInvoke.WM_CLOSE when EditorWindow.Current is { } editor && !editor.Close():
+                return default; // The user kept the editor open, and its unsaved changes.
+
+            case PInvoke.WM_CLOSE:
+                _session?.StopAndWait();
+                _macroSession?.StopAndWait();
+                PInvoke.DestroyWindow(Handle);
+                return default;
+
+            case PInvoke.WM_DESTROY:
+                UnregisterEmergencyFallback();
+                _keyboardHook?.Dispose();
+                _fonts.Dispose();
+                PInvoke.PostQuitMessage(0);
+                return default;
+        }
+
+        return base.OnMessage(message, wParam, lParam);
+    }
+
+    private void CreateControls()
+    {
+        // Creation order is the Tab order; hidden controls drop out of it.
+        _creatingPage = null;
+        _tabAutoClicker = AddButton(ButtonKind.Segment, Strings.TabAutoClicker);
+        _tabAutoClicker.Checked = true;
+        _tabMacro = AddButton(ButtonKind.Segment, Strings.TabMacro);
+
+        _creatingPage = Page.AutoClicker;
+        _hours = AddField(AutoClickerField.Hours, Strings.Hours, "0", suffix: null, digitsOnly: true);
+        _minutes = AddField(AutoClickerField.Minutes, Strings.Minutes, "0", suffix: null, digitsOnly: true);
+        _seconds = AddField(AutoClickerField.Seconds, Strings.Seconds, "0", suffix: null, digitsOnly: true);
+        _milliseconds = AddField(AutoClickerField.Milliseconds, Strings.Milliseconds, "100", suffix: null, digitsOnly: true);
+        _intervalJitter = AddField(AutoClickerField.IntervalJitter, Strings.IntervalJitter, "0", Strings.SuffixPlusMinusMs, digitsOnly: true);
+
+        _buttonSelect = AddButton(ButtonKind.Select, ButtonName(_mouseButton));
+        _clickTypeSelect = AddButton(ButtonKind.Select, ClickTypeName(_clickType));
+
+        _repeatUntilStopped = AddButton(ButtonKind.Radio, Strings.RepeatUntilStopped);
+        _repeatCountMode = AddButton(ButtonKind.Radio, Strings.RepeatCount);
+        _repeatCount = AddField(AutoClickerField.RepeatCount, Strings.RepeatCountField, "10", Strings.SuffixTimes, digitsOnly: true);
+
+        _positionCursor = AddButton(ButtonKind.Radio, Strings.PositionCursor);
+        _positionFixed = AddButton(ButtonKind.Radio, Strings.PositionFixed);
+        _x = AddField(AutoClickerField.X, "X", "0", "X", digitsOnly: false);
+        _y = AddField(AutoClickerField.Y, "Y", "0", "Y", digitsOnly: false);
+        _positionJitter = AddField(AutoClickerField.PositionJitter, Strings.PositionJitterField, "0", Strings.SuffixPlusMinusPx, digitsOnly: true);
+        _pick = AddButton(ButtonKind.Outline, Strings.Pick);
+
+        _start = AddButton(ButtonKind.Primary, Strings.Start);
+        _start.Hint = HotkeyFilter.Defaults[HotkeyAction.StartStop].ToString();
+        SyncChoiceButtons();
+
+        _creatingPage = Page.Macro;
+        CreateMacroControls();
+        ShowPage(Page.AutoClicker);
+    }
+
+    private OwnerButton AddButton(ButtonKind kind, string text)
+    {
+        int id = 100 + _buttons.Count + _fields.Count;
+        HWND hwnd = CreateChild("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
+        var button = new OwnerButton(hwnd, id, kind, text) { Page = _creatingPage };
+        _buttons.Add(button);
+        return button;
+    }
+
+    private TextField AddField(Enum field, string name, string text, string? suffix, bool digitsOnly)
+    {
+        int id = 100 + _buttons.Count + _fields.Count;
+        var style = WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.ES_AUTOHSCROLL;
+        if (digitsOnly)
+        {
+            style |= (WINDOW_STYLE)Native.ES_NUMBER;
+        }
+
+        HWND hwnd = CreateChild("EDIT", text, style, Handle, id);
+        PInvoke.SendMessage(hwnd, Native.EM_SETLIMITTEXT, 9, 0);
+        var textField = new TextField(hwnd, id, field, name, suffix) { Page = _creatingPage };
+        _fields.Add(textField);
+        return textField;
+    }
+
+    private void OnCommand(int id, uint notification)
+    {
+        if (id == IdOk)
+        {
+            // Enter on a title button presses that button. Owner-drawn buttons are not push buttons to the dialog
+            // manager, so Enter arrives here as IDOK; without this, Enter on Tutup would start the clicker.
+            HWND focus = PInvoke.GetFocus();
+            if (_titleBar!.Owns(focus))
+            {
+                PInvoke.SendMessage(focus, Native.BM_CLICK, 0, 0);
+                return;
+            }
+
+            // Enter in a field.
+            if (!IsRunning)
+            {
+                if (_page == Page.Macro)
+                {
+                    PlayOrStop();
+                }
+                else
+                {
+                    StartOrStop();
+                }
+            }
+
+            return;
+        }
+
+        if (_fields.Find(f => f.Id == id) is { } field)
+        {
+            OnFieldNotification(field, notification);
+            return;
+        }
+
+        if (notification != Native.BN_CLICKED || _buttons.Find(b => b.Id == id) is not { } button)
+        {
+            return;
+        }
+
+        if (button == _tabAutoClicker || button == _tabMacro)
+        {
+            SwitchPage(button == _tabMacro ? Page.Macro : Page.AutoClicker);
+        }
+        else if (button.Page == Page.Macro)
+        {
+            OnMacroCommand(button);
+        }
+        else if (button == _start)
+        {
+            StartOrStop();
+        }
+        else if (button == _buttonSelect)
+        {
+            _mouseButton = Choose(_buttonSelect,
+                [(MouseButton.Left, Strings.ButtonLeft), (MouseButton.Right, Strings.ButtonRight), (MouseButton.Middle, Strings.ButtonMiddle)],
+                _mouseButton);
+            SetButtonText(_buttonSelect, ButtonName(_mouseButton));
+        }
+        else if (button == _clickTypeSelect)
+        {
+            _clickType = Choose(_clickTypeSelect,
+                [(ClickType.Single, Strings.ClickSingle), (ClickType.Double, Strings.ClickDouble)],
+                _clickType);
+            SetButtonText(_clickTypeSelect, ClickTypeName(_clickType));
+        }
+        else if (button == _repeatUntilStopped || button == _repeatCountMode)
+        {
+            _repeatMode = button == _repeatCountMode ? RepeatMode.Count : RepeatMode.UntilStopped;
+            SyncChoiceButtons();
+            UpdateEnabledState();
+            if (_repeatMode == RepeatMode.Count)
+            {
+                PInvoke.SetFocus(_repeatCount.Edit);
+            }
+        }
+        else if (button == _positionCursor || button == _positionFixed)
+        {
+            _positionMode = button == _positionFixed ? PositionMode.Fixed : PositionMode.Cursor;
+            SyncChoiceButtons();
+            UpdateEnabledState();
+        }
+        else if (button == _pick)
+        {
+            PickLocation();
+        }
+    }
+
+    private void OnFieldNotification(TextField field, uint notification)
+    {
+        switch (notification)
+        {
+            case Native.EN_SETFOCUS:
+                PInvoke.SendMessage(field.Edit, Native.EM_SETSEL, 0, -1);
+                InvalidateField(field);
+                break;
+            case Native.EN_KILLFOCUS:
+                InvalidateField(field);
+                break;
+            case Native.EN_CHANGE:
+                if (field.HasError)
+                {
+                    field.HasError = false;
+                    InvalidateField(field);
+                }
+
+                // The error described what was typed before; it is stale now.
+                if (_message is { Tone: Tone.Error })
+                {
+                    _message = null;
+                    Layout(resizeWindow: true);
+                    RedrawAll();
+                }
+
+                if (field.Page == Page.Macro)
+                {
+                    InvalidateStatus(); // "Putaran 0 dari N" follows the count.
+                }
+                else
+                {
+                    UpdateFastIntervalWarning();
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Runs on the keyboard hook's own thread: decide and post, nothing else, or Windows passes the key on.
+    /// </summary>
+    private bool OnKey(KeyboardEvent e)
+    {
+        HotkeyDecision decision = _hotkeys.Handle(e);
+        if (decision.Action is { } action)
+        {
+            PInvoke.PostMessage(Handle, HotkeyMessage, (nuint)action, 0);
+        }
+
+        return decision.Swallow;
+    }
+
+    private void OnHotkey(HotkeyAction action)
+    {
+        switch (action)
+        {
+            // One run at a time: each key leaves the other tool's run alone. Nor does a run start while a dialog or
+            // menu is open: those pump messages, so the press would act behind them (Emergency still works).
+            case HotkeyAction.StartStop when _macroSession is null && _modalDepth == 0:
+                StartOrStop();
+                break;
+            case HotkeyAction.Play when _session is null && _modalDepth == 0:
+                PlayOrStop();
+                break;
+            case HotkeyAction.Emergency:
+                _session?.Stop();
+                _macroSession?.Stop();
+                break;
+        }
+    }
+
+    private void StartOrStop()
+    {
+        if (_session is { } running)
+        {
+            running.Stop();
+            return;
+        }
+
+        ShowRunPage(Page.AutoClicker);
+        AutoClickerFormResult result = ReadForm().Parse();
+        foreach (TextField field in _fields)
+        {
+            field.HasError = result.Errors.Any(e => field.Field.Equals(e.Field));
+        }
+
+        if (result.Settings is not { } settings)
+        {
+            FieldError first = result.Errors[0];
+            _message = new Message(ErrorText(first), Tone.Error);
+            Layout(resizeWindow: true);
+            RedrawAll();
+            PInvoke.SetFocus(_fields.First(f => f.Field.Equals(first.Field)).Edit);
+            return;
+        }
+
+        _message = null;
+        _session = ClickerSession.Start(settings, () => PInvoke.PostMessage(Handle, ClickerFinishedMessage, 0, 0));
+        BeginRun(_start);
+    }
+
+    /// <summary>
+    /// Brings the tab of a run about to start to the front: a hotkey can start either tool from either tab, and the
+    /// tabs lock during a run, so its Stop button, status and any field error must be on the tab in view.
+    /// </summary>
+    private void ShowRunPage(Page page)
+    {
+        if (page == _page)
+        {
+            return;
+        }
+
+        if (_message is { Tone: Tone.Error })
+        {
+            _message = null;
+        }
+
+        ShowPage(page);
+        UpdateEnabledState();
+        Layout(resizeWindow: true);
+        RedrawAll();
+    }
+
+    /// <summary>Shows a dialog or menu that runs its own message loop; hotkeys do not start a run meanwhile.</summary>
+    private T Modal<T>(Func<T> show)
+    {
+        _modalDepth++;
+        try
+        {
+            return show();
+        }
+        finally
+        {
+            _modalDepth--;
+        }
+    }
+
+    /// <summary>Arms the emergency stop and the status refresh for a run that just started.</summary>
+    private void BeginRun(OwnerButton runButton)
+    {
+        // Esc stops everything from anywhere, but only while something runs: it is too common a key to hold otherwise.
+        _hotkeys.EmergencyArmed = true;
+
+        // The hook does not see keys while an elevated window is in front; RegisterHotKey does. A press the hook
+        // swallowed never reaches it, so this only fires when the hook missed the press. RegisterHotKey matches the
+        // modifiers exactly, counting keys a macro holds down, so take Esc with every combination of them, as the
+        // hook does. Windows refuses some (Ctrl+Shift+Esc stays Task Manager's); the rest are enough.
+        uint esc = HotkeyFilter.Defaults[HotkeyAction.Emergency].Keys[^1].VirtualKey;
+        for (int modifiers = 0; modifiers < EmergencyFallbackCount; modifiers++)
+        {
+            PInvoke.RegisterHotKey(Handle, EmergencyFallbackFirstId + modifiers,
+                HOT_KEY_MODIFIERS.MOD_NOREPEAT | (HOT_KEY_MODIFIERS)modifiers, esc);
+        }
+
+        PInvoke.SetTimer(Handle, StatusTimer, StatusRefreshMs, null);
+
+        runButton.Danger = true;
+        SetButtonText(runButton, Strings.Stop);
+        UpdateEnabledState();
+        Layout(resizeWindow: true);
+        RedrawAll();
+    }
+
+    /// <summary>Disarms what <see cref="BeginRun"/> armed, once the run's session is cleared.</summary>
+    private void EndRun(OwnerButton runButton, string idleText)
+    {
+        PInvoke.KillTimer(Handle, StatusTimer);
+        _hotkeys.EmergencyArmed = false;
+        UnregisterEmergencyFallback();
+
+        runButton.Danger = false;
+        SetButtonText(runButton, idleText);
+        UpdateEnabledState();
+        RedrawAll();
+    }
+
+    private void UnregisterEmergencyFallback()
+    {
+        for (int modifiers = 0; modifiers < EmergencyFallbackCount; modifiers++)
+        {
+            PInvoke.UnregisterHotKey(Handle, EmergencyFallbackFirstId + modifiers);
+        }
+    }
+
+    private void OnClickerFinished()
+    {
+        if (_session is not { } session)
+        {
+            return;
+        }
+
+        _session = null;
+        _lastSession = session;
+        EndRun(_start, Strings.Start);
+
+        if (session.Failure is InputInjectionFailedException)
+        {
+            Modal(() => PInvoke.MessageBox(Handle, Strings.InjectionFailedBody, Strings.InjectionFailedTitle,
+                MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONWARNING));
+        }
+        else if (session.Failure is { } failure)
+        {
+            throw new InvalidOperationException("The auto clicker stopped unexpectedly.", failure);
+        }
+    }
+
+    private AutoClickerForm ReadForm() => new()
+    {
+        Hours = _hours.Text,
+        Minutes = _minutes.Text,
+        Seconds = _seconds.Text,
+        Milliseconds = _milliseconds.Text,
+        IntervalJitter = _intervalJitter.Text,
+        Button = _mouseButton,
+        ClickType = _clickType,
+        RepeatMode = _repeatMode,
+        RepeatCount = _repeatCount.Text,
+        PositionMode = _positionMode,
+        X = _x.Text,
+        Y = _y.Text,
+        PositionJitter = _positionJitter.Text,
+    };
+
+    private void UpdateFastIntervalWarning()
+    {
+        bool show = ReadForm().Parse().Settings is { IsBelowRecommendedInterval: true };
+        if (show != _showFastIntervalWarning)
+        {
+            _showFastIntervalWarning = show;
+            Layout(resizeWindow: true);
+            RedrawAll();
+        }
+    }
+
+    private void UpdateEnabledState()
+    {
+        bool idle = !IsRunning;
+        foreach (TextField field in _fields)
+        {
+            bool enabled = idle && field.Field switch
+            {
+                AutoClickerField.RepeatCount => _repeatMode == RepeatMode.Count,
+                AutoClickerField.X or AutoClickerField.Y or AutoClickerField.PositionJitter => _positionMode == PositionMode.Fixed,
+                PlaybackField.RepeatCount => _playbackMode == PlaybackRepeatMode.Count,
+                PlaybackField.DurationMinutes => _playbackMode == PlaybackRepeatMode.ForDuration,
+                _ => true,
+            };
+            SetEnabled(field.Edit, enabled);
+        }
+
+        foreach (OwnerButton button in _buttons)
+        {
+            // Each run button stays live during its own run, to stop it.
+            bool enabled = button == _start ? _macroSession is null
+                : button == _play ? _session is null && _document.Macro.Steps.Count > 0
+                : button == _macroSave ? idle && _document.CanSave
+                : button == _macroNew || button == _macroOpen ? idle && EditorWindow.Current is null
+                : idle && (button != _pick || _positionMode == PositionMode.Fixed);
+            SetEnabled(button.Hwnd, enabled);
+        }
+
+        RedrawAll();
+    }
+
+    private void SetEnabled(HWND hwnd, bool enabled)
+    {
+        if (!enabled && PInvoke.GetFocus() == hwnd)
+        {
+            // A disabled control cannot keep the focus; keep it somewhere useful for the keyboard.
+            OwnerButton runButton = _page == Page.Macro ? _play : _start;
+            PInvoke.SetFocus(PInvoke.IsWindowEnabled(runButton.Hwnd) ? runButton.Hwnd : Handle);
+        }
+
+        PInvoke.EnableWindow(hwnd, enabled);
+    }
+
+    private void SyncChoiceButtons()
+    {
+        _repeatUntilStopped.Checked = _repeatMode == RepeatMode.UntilStopped;
+        _repeatCountMode.Checked = _repeatMode == RepeatMode.Count;
+        _positionCursor.Checked = _positionMode == PositionMode.Cursor;
+        _positionFixed.Checked = _positionMode == PositionMode.Fixed;
+        foreach (OwnerButton button in new[] { _repeatUntilStopped, _repeatCountMode, _positionCursor, _positionFixed })
+        {
+            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
+        }
+    }
+
+    private T Choose<T>(OwnerButton anchor, (T Value, string Text)[] options, T current)
+        where T : struct, Enum
+    {
+        HMENU menu = PInvoke.CreatePopupMenu();
+        for (int i = 0; i < options.Length; i++)
+        {
+            MENU_ITEM_FLAGS flags = MENU_ITEM_FLAGS.MF_STRING;
+            if (EqualityComparer<T>.Default.Equals(options[i].Value, current))
+            {
+                flags |= MENU_ITEM_FLAGS.MF_CHECKED;
+            }
+
+            fixed (char* text = options[i].Text)
+            {
+                PInvoke.AppendMenu(menu, flags, (nuint)(i + 1), text);
+            }
+        }
+
+        PInvoke.GetWindowRect(anchor.Hwnd, out RECT rect);
+        int chosen = Modal(() => (int)PInvoke.TrackPopupMenuEx(menu,
+            Native.TPM_RETURNCMD,
+            rect.left, rect.bottom + Scale.By(4, _dpi), Handle, null));
+        PInvoke.DestroyMenu(menu);
+        return chosen > 0 ? options[chosen - 1].Value : current;
+    }
+
+    private void PickLocation()
+    {
+        LocationPicker.Show(point =>
+        {
+            if (point is { } picked)
+            {
+                PInvoke.SetWindowText(_x.Edit, picked.X.ToString(CultureInfo.InvariantCulture));
+                PInvoke.SetWindowText(_y.Edit, picked.Y.ToString(CultureInfo.InvariantCulture));
+            }
+
+            PInvoke.SetForegroundWindow(Handle);
+            PInvoke.SetFocus(_pick.Hwnd);
+        });
+    }
+
+    private void ToggleAlwaysOnTop()
+    {
+        _alwaysOnTop = !_alwaysOnTop;
+        PInvoke.SetWindowPos(Handle, _alwaysOnTop ? HWND.HWND_TOPMOST : HWND.HWND_NOTOPMOST, 0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        _titleBar!.Pinned = _alwaysOnTop;
+    }
+
+    private void OnTitleButton(TitleButtons button)
+    {
+        if (button == TitleButtons.Pin)
+        {
+            ToggleAlwaysOnTop();
+        }
+    }
+
+    private void OnDpiChanged(uint dpi, RECT* suggested)
+    {
+        _dpi = dpi;
+        _fonts.Dispose();
+        _fonts = new Fonts(dpi);
+        Layout(resizeWindow: false);
+        (int width, int height) = WindowSize();
+        PInvoke.SetWindowPos(Handle, default, suggested->left, suggested->top, width, height,
+            SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        RedrawAll();
+    }
+
+    private void SetButtonText(OwnerButton button, string text)
+    {
+        button.Text = text;
+        PInvoke.SetWindowText(button.Hwnd, text); // Screen readers read the window text.
+        PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
+    }
+
+    private void FocusFieldAt(int x, int y)
+    {
+        foreach (TextField field in _fields)
+        {
+            if (field.Page == _page && Contains(field.Frame, x, y) && PInvoke.IsWindowEnabled(field.Edit))
+            {
+                PInvoke.SetFocus(field.Edit);
+                return;
+            }
+        }
+    }
+
+    private void RedrawAll()
+    {
+        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+        _titleBar?.Invalidate();
+        foreach (OwnerButton button in _buttons)
+        {
+            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
+        }
+
+        foreach (TextField field in _fields)
+        {
+            PInvoke.InvalidateRect(field.Edit, (RECT*)null, true);
+        }
+    }
+
+    private void InvalidateField(TextField field)
+    {
+        RECT frame = field.Frame;
+        PInvoke.InvalidateRect(Handle, &frame, false);
+    }
+
+    private void InvalidateStatus()
+    {
+        RECT status = _statusRect;
+        PInvoke.InvalidateRect(Handle, &status, false);
+    }
+
+    private static bool Contains(RECT outer, RECT inner) =>
+        inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom;
+
+    private static bool Contains(RECT rect, int x, int y) =>
+        x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+
+    private static string ButtonName(MouseButton button) => button switch
+    {
+        MouseButton.Right => Strings.ButtonRight,
+        MouseButton.Middle => Strings.ButtonMiddle,
+        _ => Strings.ButtonLeft,
+    };
+
+    private static string ClickTypeName(ClickType type) =>
+        type == ClickType.Double ? Strings.ClickDouble : Strings.ClickSingle;
+
+    private string ErrorText(FieldError error) => error.Error switch
+    {
+        FormError.IntervalTooShort => Strings.ErrorIntervalTooShort,
+        FormError.IntervalTooLong => Strings.ErrorIntervalTooLong,
+        FormError.JitterTooLarge => Strings.ErrorJitterTooLarge,
+        FormError.RepeatCountTooSmall => Strings.ErrorRepeatCountTooSmall,
+        _ => string.Format(CultureInfo.CurrentCulture, Strings.ErrorNotAWholeNumber,
+            _fields.First(f => f.Field.Equals(error.Field)).Name),
+    };
+
+    private sealed record Message(string Text, Tone Tone);
+}

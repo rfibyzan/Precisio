@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>Precisio</value></data>
+  <data name="AlwaysOnTop" xml:space="preserve"><value>Selalu di atas</value></data>
+  <data name="TitleSettings" xml:space="preserve"><value>Pengaturan</value></data>
+  <data name="TitleMinimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="TitleClose" xml:space="preserve"><value>Tutup</value></data>
+  <data name="TitlePinOn" xml:space="preserve"><value>Selalu di atas: aktif</value></data>
+  <data name="TitlePinOff" xml:space="preserve"><value>Selalu di atas: nonaktif</value></data>
+  <data name="TabAutoClicker" xml:space="preserve"><value>Auto Clicker</value></data>
+  <data name="TabMacro" xml:space="preserve"><value>Macro</value></data>
+  <data name="Interval" xml:space="preserve"><value>Interval</value></data>
+  <data name="Hours" xml:space="preserve"><value>Jam</value></data>
+  <data name="Minutes" xml:space="preserve"><value>Menit</value></data>
+  <data name="Seconds" xml:space="preserve"><value>Detik</value></data>
+  <data name="Milliseconds" xml:space="preserve"><value>Milidetik</value></data>
+  <data name="IntervalJitter" xml:space="preserve"><value>Variasi acak</value></data>
+  <data name="IntervalJitterHelp" xml:space="preserve"><value>Geser waktu tiap klik secara acak</value></data>
+  <data name="SuffixPlusMinusMs" xml:space="preserve"><value>± ms</value></data>
+  <data name="MouseButton" xml:space="preserve"><value>Tombol mouse</value></data>
+  <data name="ButtonLeft" xml:space="preserve"><value>Kiri</value></data>
+  <data name="ButtonRight" xml:space="preserve"><value>Kanan</value></data>
+  <data name="ButtonMiddle" xml:space="preserve"><value>Tengah</value></data>
+  <data name="ClickType" xml:space="preserve"><value>Jenis klik</value></data>
+  <data name="ClickSingle" xml:space="preserve"><value>Klik sekali</value></data>
+  <data name="ClickDouble" xml:space="preserve"><value>Klik ganda</value></data>
+  <data name="Repeat" xml:space="preserve"><value>Pengulangan</value></data>
+  <data name="RepeatUntilStopped" xml:space="preserve"><value>Sampai dihentikan</value></data>
+  <data name="RepeatCount" xml:space="preserve"><value>Ulangi</value></data>
+  <data name="RepeatCountField" xml:space="preserve"><value>Jumlah ulangan</value></data>
+  <data name="SuffixTimes" xml:space="preserve"><value>kali</value></data>
+  <data name="Position" xml:space="preserve"><value>Posisi</value></data>
+  <data name="PositionCursor" xml:space="preserve"><value>Posisi kursor</value></data>
+  <data name="PositionFixed" xml:space="preserve"><value>Koordinat tetap</value></data>
+  <data name="PositionJitterField" xml:space="preserve"><value>Variasi posisi</value></data>
+  <data name="SuffixPlusMinusPx" xml:space="preserve"><value>± px</value></data>
+  <data name="Pick" xml:space="preserve"><value>Pilih</value></data>
+  <data name="Start" xml:space="preserve"><value>Mulai</value></data>
+  <data name="Stop" xml:space="preserve"><value>Berhenti</value></data>
+  <data name="StatusReady" xml:space="preserve"><value>Siap</value></data>
+  <data name="StatusRunning" xml:space="preserve"><value>Berjalan</value></data>
+  <data name="ClickCount" xml:space="preserve"><value>{0} klik</value></data>
+  <data name="EmergencyStop" xml:space="preserve"><value>Berhenti darurat</value></data>
+  <data name="WarningFastInterval" xml:space="preserve"><value>Interval di bawah 10 ms bisa membuat aplikasi lain lambat merespons.</value></data>
+  <data name="ErrorNotAWholeNumber" xml:space="preserve"><value>{0}: isi dengan bilangan bulat.</value></data>
+  <data name="ErrorIntervalTooShort" xml:space="preserve"><value>Interval minimal 1 ms.</value></data>
+  <data name="ErrorIntervalTooLong" xml:space="preserve"><value>Interval maksimal 24 jam.</value></data>
+  <data name="ErrorJitterTooLarge" xml:space="preserve"><value>Variasi acak harus kurang dari setengah interval.</value></data>
+  <data name="ErrorRepeatCountTooSmall" xml:space="preserve"><value>Jumlah ulangan minimal 1.</value></data>
+  <data name="HotkeyShared" xml:space="preserve"><value>{0} juga dipakai aplikasi lain. Aplikasi itu tidak menerimanya selama Precisio berjalan.</value></data>
+  <data name="InjectionFailedTitle" xml:space="preserve"><value>Klik ditolak Windows</value></data>
+  <data name="InjectionFailedBody" xml:space="preserve"><value>Jendela tujuan berjalan sebagai administrator, jadi Windows menolak klik dari Precisio. Jalankan Precisio sebagai administrator untuk mengklik jendela itu.</value></data>
+  <data name="RequiresWindows10" xml:space="preserve"><value>Precisio butuh Windows 10 versi 1809 atau yang lebih baru.</value></data>
+  <data name="UnexpectedErrorTitle" xml:space="preserve"><value>Precisio berhenti</value></data>
+  <data name="PickHint" xml:space="preserve"><value>Klik untuk memilih · Esc untuk batal</value></data>
+  <data name="Recording" xml:space="preserve"><value>Rekaman</value></data>
+  <data name="MacroUntitled" xml:space="preserve"><value>Tanpa judul</value></data>
+  <data name="MacroNone" xml:space="preserve"><value>Belum ada macro</value></data>
+  <data name="MacroNoneHelp" xml:space="preserve"><value>Buat macro dengan Baru, atau buka file .precisio.</value></data>
+  <data name="MacroMeta" xml:space="preserve"><value>{0} langkah · durasi {1}</value></data>
+  <data name="MacroMetaForever" xml:space="preserve"><value>{0} langkah · berulang terus</value></data>
+  <data name="MacroNew" xml:space="preserve"><value>Baru</value></data>
+  <data name="MacroOpen" xml:space="preserve"><value>Buka…</value></data>
+  <data name="MacroSave" xml:space="preserve"><value>Simpan</value></data>
+  <data name="Speed" xml:space="preserve"><value>Kecepatan</value></data>
+  <data name="SpeedHelp" xml:space="preserve"><value>1x = sama seperti saat direkam</value></data>
+  <data name="PlaybackCount" xml:space="preserve"><value>Ulangi</value></data>
+  <data name="PlaybackForever" xml:space="preserve"><value>Terus sampai dihentikan</value></data>
+  <data name="PlaybackFor" xml:space="preserve"><value>Selama</value></data>
+  <data name="SuffixMinutes" xml:space="preserve"><value>menit</value></data>
+  <data name="Play" xml:space="preserve"><value>Putar</value></data>
+  <data name="PassOf" xml:space="preserve"><value>Putaran {0} dari {1}</value></data>
+  <data name="Pass" xml:space="preserve"><value>Putaran {0}</value></data>
+  <data name="WarningTooDeep" xml:space="preserve"><value>Blok di langkah {0} bersarang lebih dari 8 tingkat.</value></data>
+  <data name="WarningEmptyBlock" xml:space="preserve"><value>Blok di langkah {0} kosong.</value></data>
+  <data name="WarningInputStillHeld" xml:space="preserve"><value>Tombol yang ditahan di langkah {0} belum dilepas saat macro selesai. Precisio melepasnya di akhir putaran.</value></data>
+  <data name="WarningUnreachable" xml:space="preserve"><value>Langkah {0} tidak akan pernah jalan karena ada "Ulangi terus" sebelumnya.</value></data>
+  <data name="WarningZeroDurationLoop" xml:space="preserve"><value>Macro ini tidak punya Wait, jadi bila diulang terus ia mengirim input secepat mungkin.</value></data>
+  <data name="WarningMore" xml:space="preserve"><value>(+{0} lainnya)</value></data>
+  <data name="ErrorRepeatCountOutOfRange" xml:space="preserve"><value>Isi 1 sampai 1.000.000 kali.</value></data>
+  <data name="ErrorDurationOutOfRange" xml:space="preserve"><value>Isi 1 sampai 10.080 menit (7 hari).</value></data>
+  <data name="OpenFailedTitle" xml:space="preserve"><value>Macro tidak bisa dibuka</value></data>
+  <data name="OpenFailedInvalid" xml:space="preserve"><value>File ini bukan macro Precisio yang valid. {0}</value></data>
+  <data name="OpenFailedNewer" xml:space="preserve"><value>File ini dibuat Precisio yang lebih baru. Perbarui Precisio untuk membukanya.</value></data>
+  <data name="OpenFailedTooLarge" xml:space="preserve"><value>File ini lebih dari 64 MB, terlalu besar untuk sebuah macro.</value></data>
+  <data name="SaveFailedTitle" xml:space="preserve"><value>Macro tidak bisa disimpan</value></data>
+  <data name="UnsavedTitle" xml:space="preserve"><value>Simpan perubahan?</value></data>
+  <data name="UnsavedBody" xml:space="preserve"><value>Perubahan pada {0} belum disimpan.</value></data>
+  <data name="MacroFileFilter" xml:space="preserve"><value>Macro Precisio (*.precisio)</value></data>
+  <data name="MacroEdit" xml:space="preserve"><value>Edit langkah…</value></data>
+  <data name="EditorTitle" xml:space="preserve"><value>Editor Macro</value></data>
+  <data name="EditorUnsaved" xml:space="preserve"><value>belum disimpan</value></data>
+  <data name="EditorAddStep" xml:space="preserve"><value>Tambah langkah</value></data>
+  <data name="EditorDuplicate" xml:space="preserve"><value>Duplikat</value></data>
+  <data name="EditorDelete" xml:space="preserve"><value>Hapus</value></data>
+  <data name="EditorSteps" xml:space="preserve"><value>Langkah</value></data>
+  <data name="EditorSummary" xml:space="preserve"><value>{0} langkah · total {1}</value></data>
+  <data name="EditorSummaryForever" xml:space="preserve"><value>{0} langkah · terus</value></data>
+  <data name="EditorEmptyTitle" xml:space="preserve"><value>Belum ada langkah</value></data>
+  <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro.</value></data>
+  <data name="EditorInspectorEmpty" xml:space="preserve"><value>Langkah yang dipilih tampil di sini.</value></data>
+  <data name="EditorStepNumber" xml:space="preserve"><value>LANGKAH {0}</value></data>
+  <data name="StepKindClick" xml:space="preserve"><value>Klik mouse</value></data>
+  <data name="StepKindScroll" xml:space="preserve"><value>Scroll</value></data>
+  <data name="StepKindMove" xml:space="preserve"><value>Gerak kursor</value></data>
+  <data name="StepKindKey" xml:space="preserve"><value>Tombol keyboard</value></data>
+  <data name="StepKindTypeText" xml:space="preserve"><value>Ketik teks</value></data>
+  <data name="StepKindWait" xml:space="preserve"><value>Wait</value></data>
+  <data name="StepKindHoldFor" xml:space="preserve"><value>Tahan selama</value></data>
+  <data name="StepKindRepeat" xml:space="preserve"><value>Ulangi</value></data>
+  <data name="StepKindHoldWhile" xml:space="preserve"><value>Tahan sambil</value></data>
+  <data name="RowClick" xml:space="preserve"><value>Klik {0}</value></data>
+  <data name="RowButtonLeft" xml:space="preserve"><value>kiri</value></data>
+  <data name="RowButtonRight" xml:space="preserve"><value>kanan</value></data>
+  <data name="RowButtonMiddle" xml:space="preserve"><value>tengah</value></data>
+  <data name="RowButtonX1" xml:space="preserve"><value>X1</value></data>
+  <data name="RowButtonX2" xml:space="preserve"><value>X2</value></data>
+  <data name="RowOnce" xml:space="preserve"><value>sekali</value></data>
+  <data name="RowTwice" xml:space="preserve"><value>ganda</value></data>
+  <data name="RowButtonDown" xml:space="preserve"><value>turun</value></data>
+  <data name="RowButtonUp" xml:space="preserve"><value>naik</value></data>
+  <data name="RowAt" xml:space="preserve"><value>di ({0}, {1})</value></data>
+  <data name="RowAtCursor" xml:space="preserve"><value>di posisi kursor</value></data>
+  <data name="RowScroll" xml:space="preserve"><value>Scroll {0}</value></data>
+  <data name="RowScrollUp" xml:space="preserve"><value>atas</value></data>
+  <data name="RowScrollDown" xml:space="preserve"><value>bawah</value></data>
+  <data name="RowScrollLeft" xml:space="preserve"><value>kiri</value></data>
+  <data name="RowScrollRight" xml:space="preserve"><value>kanan</value></data>
+  <data name="RowTicks" xml:space="preserve"><value>{0} tik</value></data>
+  <data name="RowMoveTo" xml:space="preserve"><value>ke ({0}, {1})</value></data>
+  <data name="RowKey" xml:space="preserve"><value>Tombol {0}</value></data>
+  <data name="RowKeyPress" xml:space="preserve"><value>tekan</value></data>
+  <data name="RowKeyDown" xml:space="preserve"><value>tahan</value></data>
+  <data name="RowKeyUp" xml:space="preserve"><value>lepas</value></data>
+  <data name="RowHold" xml:space="preserve"><value>Tahan {0}</value></data>
+  <data name="RowHoldMouse" xml:space="preserve"><value>klik {0}</value></data>
+  <data name="RowHoldFor" xml:space="preserve"><value>selama {0}</value></data>
+  <data name="RowRepeatTimes" xml:space="preserve"><value>Ulangi {0} kali</value></data>
+  <data name="RowRepeatForever" xml:space="preserve"><value>Ulangi terus</value></data>
+  <data name="RowHoldWhile" xml:space="preserve"><value>Tahan {0} sambil</value></data>
+  <data name="RowStepCount" xml:space="preserve"><value>{0} langkah</value></data>
+  <data name="RowForever" xml:space="preserve"><value>terus</value></data>
+  <data name="RowEndRepeat" xml:space="preserve"><value>akhir ulangi</value></data>
+  <data name="RowEndHold" xml:space="preserve"><value>lepas {0}</value></data>
+  <data name="DurationMs" xml:space="preserve"><value>ms</value></data>
+  <data name="DurationSeconds" xml:space="preserve"><value>dtk</value></data>
+  <data name="DurationMinutes" xml:space="preserve"><value>mnt</value></data>
+  <data name="DurationHours" xml:space="preserve"><value>jam</value></data>
+  <data name="DecimalSeparator" xml:space="preserve"><value>,</value></data>
+  <data name="GroupSeparator" xml:space="preserve"><value>.</value></data>
+</root>

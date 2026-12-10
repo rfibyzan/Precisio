@@ -1,0 +1,123 @@
+﻿using Windows.Win32;
+using Windows.Win32.Foundation;
+
+namespace Precisio.App.Ui;
+
+/// <summary>The main window's tabs. Controls of the hidden tab are hidden.</summary>
+internal enum Page
+{
+    AutoClicker,
+    Macro,
+}
+
+internal enum ButtonKind
+{
+    /// <summary>One half of the tab switch.</summary>
+    Segment,
+
+    /// <summary>Shows the current choice; opens a menu of the others.</summary>
+    Select,
+
+    Radio,
+    Primary,
+
+    /// <summary>Filled with the secondary colour: the editor's Simpan.</summary>
+    Secondary,
+
+    /// <summary>No fill or border; red text when <see cref="OwnerButton.Danger"/> (Hapus).</summary>
+    Ghost,
+    Outline,
+}
+
+/// <summary>A native BUTTON with <c>BS_OWNERDRAW</c>: Windows handles focus, keys and accessibility; we paint it.</summary>
+internal sealed class OwnerButton(HWND hwnd, int id, ButtonKind kind, string text)
+{
+    public HWND Hwnd { get; } = hwnd;
+
+    public int Id { get; } = id;
+
+    public ButtonKind Kind { get; } = kind;
+
+    public string Text { get; set; } = text;
+
+    /// <summary>Keyboard shortcut shown after the label, such as "F6".</summary>
+    public string? Hint { get; set; }
+
+    /// <summary>Selected tab or chosen radio.</summary>
+    public bool Checked { get; set; }
+
+    /// <summary>The tab this control belongs to, or <c>null</c> for one shown on every tab.</summary>
+    public Page? Page { get; init; }
+
+    /// <summary>Draw a primary button in the destructive colour (Stop).</summary>
+    public bool Danger { get; set; }
+}
+
+/// <summary>A native EDIT inside a frame the main window paints, with an optional unit after the value.</summary>
+internal sealed unsafe class TextField(HWND edit, int id, Enum field, string name, string? suffix)
+{
+    public HWND Edit { get; } = edit;
+
+    public int Id { get; } = id;
+
+    /// <summary>Which form field this is: an <c>AutoClickerField</c> or a <c>PlaybackField</c>.</summary>
+    public Enum Field { get; } = field;
+
+    /// <summary>The tab this control belongs to, or <c>null</c> for one shown on every tab.</summary>
+    public Page? Page { get; init; }
+
+    /// <summary>What the field is called in error messages.</summary>
+    public string Name { get; } = name;
+
+    public string? Suffix { get; } = suffix;
+
+    /// <summary>The painted frame, in the main window's client coordinates.</summary>
+    public RECT Frame { get; set; }
+
+    public bool HasError { get; set; }
+
+    public string Text
+    {
+        get
+        {
+            int length = PInvoke.GetWindowTextLength(Edit);
+            if (length == 0)
+            {
+                return string.Empty;
+            }
+
+            Span<char> buffer = length < 128 ? stackalloc char[length + 1] : new char[length + 1];
+            int copied = PInvoke.GetWindowText(Edit, buffer);
+            return new string(buffer[..copied]);
+        }
+    }
+}
+
+/// <summary>Window styles, messages and notifications CsWin32 has no typed form for.</summary>
+internal static class Native
+{
+    public const uint BS_OWNERDRAW = 0x000B;
+    public const uint ES_AUTOHSCROLL = 0x0080;
+    public const uint ES_NUMBER = 0x2000;
+
+    public const uint EM_SETSEL = 0x00B1;
+    public const uint EM_SETLIMITTEXT = 0x00C5;
+    public const uint EM_SETMARGINS = 0x00D3;
+    public const nuint EC_LEFTMARGIN = 0x1;
+    public const nuint EC_RIGHTMARGIN = 0x2;
+
+    public const uint BM_CLICK = 0x00F5;
+
+    public const uint BN_CLICKED = 0;
+    public const uint EN_SETFOCUS = 0x0100;
+    public const uint EN_KILLFOCUS = 0x0200;
+    public const uint EN_CHANGE = 0x0300;
+
+    public const uint ODS_SELECTED = 0x0001;
+    public const uint ODS_DISABLED = 0x0004;
+    public const uint ODS_FOCUS = 0x0010;
+    public const uint ODS_NOFOCUSRECT = 0x0200;
+
+    /// <summary>TrackPopupMenuEx returns the chosen item instead of posting WM_COMMAND.</summary>
+    public const uint TPM_RETURNCMD = 0x0100;
+}
