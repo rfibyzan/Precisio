@@ -111,6 +111,11 @@
   <data name="EditorEmptyTitle" xml:space="preserve"><value>Belum ada langkah</value></data>
   <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro.</value></data>
   <data name="EditorInspectorEmpty" xml:space="preserve"><value>Langkah yang dipilih tampil di sini.</value></data>
+  <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} langkah dipilih</value></data>
+  <data name="EditorSelectionEyebrow" xml:space="preserve"><value>PILIHAN</value></data>
+  <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G membungkus ke Ulangi atau Tahan sambil.</value></data>
+  <data name="MenuWrapIn" xml:space="preserve"><value>Bungkus dengan {0}</value></data>
+  <data name="MenuUnwrap" xml:space="preserve"><value>Buka bungkus</value></data>
   <data name="EditorStepNumber" xml:space="preserve"><value>LANGKAH {0}</value></data>
   <data name="StepKindClick" xml:space="preserve"><value>Klik mouse</value></data>
   <data name="StepKindScroll" xml:space="preserve"><value>Scroll</value></data>

@@ -25,9 +25,11 @@ internal sealed unsafe class StepListView : Window
     private const int RailSlot = 36;
     private const int ChipSize = 32;
     private const uint DLGC_WANTARROWS = 0x0001;
+    private const nuint MK_SHIFT = 0x0004;
 
     private readonly MacroEditor _editor;
     private readonly Action _selectionChanged;
+    private readonly Action<int, int> _openMenu;
     private Palette _palette;
     private Fonts _fonts;
     private uint _dpi;
@@ -37,10 +39,11 @@ internal sealed unsafe class StepListView : Window
     private int _scroll;
     private int _numberWidth;
 
-    private StepListView(MacroEditor editor, Action selectionChanged, Palette palette, Fonts fonts, uint dpi)
+    private StepListView(MacroEditor editor, Action selectionChanged, Action<int, int> openMenu, Palette palette, Fonts fonts, uint dpi)
     {
         _editor = editor;
         _selectionChanged = selectionChanged;
+        _openMenu = openMenu;
         _palette = palette;
         _fonts = fonts;
         _dpi = dpi;
@@ -49,9 +52,11 @@ internal sealed unsafe class StepListView : Window
 
     public static void Register() => RegisterClass(ClassName, ArrowCursor);
 
-    public static StepListView Create(HWND parent, MacroEditor editor, Action selectionChanged, Palette palette, Fonts fonts, uint dpi)
+    /// <param name="openMenu">Opens the row menu with its corner at a screen point (right-click, Shift+F10, Menu key).</param>
+    public static StepListView Create(HWND parent, MacroEditor editor, Action selectionChanged, Action<int, int> openMenu,
+        Palette palette, Fonts fonts, uint dpi)
     {
-        var view = new StepListView(editor, selectionChanged, palette, fonts, dpi);
+        var view = new StepListView(editor, selectionChanged, openMenu, palette, fonts, dpi);
         view.Create(ClassName, Strings.EditorSteps,
             WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL,
             default, 0, 0, 0, 0, parent);
@@ -130,7 +135,40 @@ internal sealed unsafe class StepListView : Window
                 PInvoke.SetFocus(Handle);
                 if (hit >= 0 && hit < _editor.Rows.Count)
                 {
-                    SelectRow(hit);
+                    if ((wParam.Value & MK_SHIFT) != 0)
+                    {
+                        ExtendTo(hit);
+                    }
+                    else
+                    {
+                        SelectRow(hit);
+                    }
+                }
+
+                return default;
+
+            case PInvoke.WM_RBUTTONDOWN:
+                // A right-click inside the selection keeps it, so the menu acts on all of it.
+                int pressed = RowAt((short)((lParam.Value >> 16) & 0xFFFF) + _scroll);
+                PInvoke.SetFocus(Handle);
+                if (pressed >= 0 && pressed < _editor.Rows.Count
+                    && (pressed < _editor.SelectionStart || pressed > _editor.SelectionEnd))
+                {
+                    SelectRow(pressed);
+                }
+
+                return default;
+
+            case PInvoke.WM_CONTEXTMENU when _editor.Selected >= 0:
+                // From the keyboard the point is (-1, -1): open the menu under the active row instead.
+                if (lParam.Value == -1 || (uint)lParam.Value == 0xFFFFFFFF)
+                {
+                    (int x, int y) = RowAnchor(_editor.Selected);
+                    _openMenu(x, y);
+                }
+                else
+                {
+                    _openMenu((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
                 }
 
                 return default;
@@ -158,6 +196,21 @@ internal sealed unsafe class StepListView : Window
             return false;
         }
 
+        if (PInvoke.GetKeyState(0x10) < 0 && key is 0x26 or 0x28)
+        {
+            // Shift+Up/Down: grow or shrink the selection by one step at its level.
+            if (_editor.Extend(key == 0x26 ? -1 : 1))
+            {
+                SelectionMoved();
+            }
+            else
+            {
+                PInvoke.MessageBeep(MESSAGEBOX_STYLE.MB_OK);
+            }
+
+            return true;
+        }
+
         int current = Math.Max(_editor.Selected, 0);
         int page = Math.Max(1, ClientHeight() / S(StepRowHeight + RowGap));
         int target = key switch
@@ -180,9 +233,32 @@ internal sealed unsafe class StepListView : Window
         return true;
     }
 
+    private void ExtendTo(int row)
+    {
+        _editor.ExtendTo(row);
+        SelectionMoved();
+    }
+
+    private void SelectionMoved()
+    {
+        _selectionChanged();
+        EnsureVisible(_editor.Selected);
+        UpdateAccessibleName();
+        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+    }
+
+    /// <summary>Where a menu for <paramref name="row"/> opens: under the row, in screen coordinates.</summary>
+    public (int X, int Y) RowAnchor(int row)
+    {
+        EnsureVisible(row);
+        var point = new System.Drawing.Point(S(8) + _numberWidth + S(12), Math.Max(0, _tops[row + 1] - S(RowGap) - _scroll));
+        PInvoke.ClientToScreen(Handle, ref point);
+        return (point.X, point.Y);
+    }
+
     private void SelectRow(int row)
     {
-        if (row != _editor.Selected)
+        if (row != _editor.Selected || _editor.SelectedCount > 1)
         {
             _editor.Select(row);
             _selectionChanged();
@@ -308,7 +384,11 @@ internal sealed unsafe class StepListView : Window
     private void UpdateAccessibleName()
     {
         string name = Strings.EditorSteps;
-        if (_editor.Selected >= 0)
+        if (_editor.SelectedCount > 1)
+        {
+            name = string.Format(Strings.EditorSelectedSteps, StepText.Group(_editor.SelectedCount));
+        }
+        else if (_editor.Selected >= 0)
         {
             StepRow row = _editor.Rows[_editor.Selected];
             name = StepText.Group(row.Number) + ". " + StepText.Title(row);
@@ -359,12 +439,15 @@ internal sealed unsafe class StepListView : Window
             else
             {
                 bool focused = PInvoke.GetFocus() == Handle;
+                bool several = _editor.SelectedCount > 1;
                 int first = LastRowStartingAtOrAbove(_scroll);
                 for (int i = first; i < rows.Count && _tops[i] - _scroll < paint.rcPaint.bottom; i++)
                 {
                     if (_tops[i + 1] - _scroll >= paint.rcPaint.top)
                     {
-                        PaintRow(ref canvas, rows[i], i == _editor.Selected, focused, _tops[i] - _scroll, width);
+                        bool selected = i == _editor.Selected
+                            || (several && i >= _editor.SelectionStart && i <= _editor.SelectionEnd);
+                        PaintRow(ref canvas, rows[i], selected, focused && i == _editor.Selected, _tops[i] - _scroll, width);
                     }
                 }
             }
@@ -471,7 +554,7 @@ internal sealed unsafe class StepListView : Window
             }
         }
 
-        if (selected && focused)
+        if (focused)
         {
             canvas.StrokeRounded(box, S(8), S(2), p.Ring);
         }

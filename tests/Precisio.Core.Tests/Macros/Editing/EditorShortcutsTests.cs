@@ -20,6 +20,8 @@ public class EditorShortcutsTests
     [InlineData(0x5A, true, false, false, EditorCommand.Undo)] // Ctrl+Z
     [InlineData(0x59, true, false, false, EditorCommand.Redo)] // Ctrl+Y
     [InlineData(0x53, true, false, false, EditorCommand.Save)] // Ctrl+S
+    [InlineData(0x47, true, false, false, EditorCommand.Wrap)] // Ctrl+G
+    [InlineData(0x47, true, true, false, EditorCommand.Unwrap)] // Ctrl+Shift+G
     public void Find_maps_the_spec_shortcuts(ushort key, bool ctrl, bool shift, bool alt, EditorCommand command)
     {
         EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, shift, alt)).Should().Be(command);
@@ -44,6 +46,7 @@ public class EditorShortcutsTests
     [InlineData(0x59, true, false)] // Ctrl+Y
     [InlineData(Up, false, true)] // Alt+Up
     [InlineData(Down, false, true)] // Alt+Down
+    [InlineData(0x47, true, false)] // Ctrl+G
     public void Text_field_leaves_editing_keys_to_the_field(ushort key, bool ctrl, bool alt)
     {
         EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, false, alt), ShortcutFocus.TextField).Should().BeNull();

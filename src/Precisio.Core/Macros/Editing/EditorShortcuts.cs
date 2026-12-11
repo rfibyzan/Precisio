@@ -12,6 +12,8 @@ public enum EditorCommand
     Undo,
     Redo,
     Save,
+    Wrap,
+    Unwrap,
 }
 
 /// <summary>Which modifier keys are down with a key press.</summary>
@@ -49,6 +51,7 @@ public static class EditorShortcuts
     private static readonly ShortcutModifiers None = new(false, false, false);
     private static readonly ShortcutModifiers Ctrl = new(true, false, false);
     private static readonly ShortcutModifiers Alt = new(false, false, true);
+    private static readonly ShortcutModifiers CtrlShift = new(true, true, false);
 
     /// <returns>The command, or <c>null</c> if the key with exactly these modifiers is not a shortcut.</returns>
     public static EditorCommand? Find(Key key, ShortcutModifiers modifiers) => (key.VirtualKey, modifiers) switch
@@ -61,6 +64,8 @@ public static class EditorShortcuts
         (0x5A, var m) when m == Ctrl => EditorCommand.Undo, // Z
         (0x59, var m) when m == Ctrl => EditorCommand.Redo, // Y
         (0x53, var m) when m == Ctrl => EditorCommand.Save, // S
+        (0x47, var m) when m == Ctrl => EditorCommand.Wrap, // G
+        (0x47, var m) when m == CtrlShift => EditorCommand.Unwrap,
         _ => null,
     };
 }

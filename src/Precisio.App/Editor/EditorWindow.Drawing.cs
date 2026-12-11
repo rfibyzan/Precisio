@@ -176,8 +176,17 @@ internal sealed unsafe partial class EditorWindow
         }
 
         StepRow row = _editor.Rows[_editor.Selected];
-        canvas.Label(Format(Strings.EditorStepNumber, StepText.Group(row.Number)), _eyebrow, _fonts.TinyStrong, p.MutedForeground);
-        canvas.Label(InspectorTitle(row), _title, _fonts.Title, p.Foreground);
+        if (_editor.SelectedCount > 1)
+        {
+            canvas.Label(Strings.EditorSelectionEyebrow, _eyebrow, _fonts.TinyStrong, p.MutedForeground);
+            canvas.Label(Format(Strings.EditorSelectedSteps, StepText.Group(_editor.SelectedCount)), _title, _fonts.Title, p.Foreground);
+        }
+        else
+        {
+            canvas.Label(Format(Strings.EditorStepNumber, StepText.Group(row.Number)), _eyebrow, _fonts.TinyStrong, p.MutedForeground);
+            canvas.Label(InspectorTitle(row), _title, _fonts.Title, p.Foreground);
+        }
+
         PaintPanel(ref canvas);
     }
 

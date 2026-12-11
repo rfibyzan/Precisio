@@ -69,4 +69,12 @@ public class InspectorLayoutTests
         InspectorLayout.Rows(StepKind.Repeat, HoldTargetKind.Keys, PositionMode.Cursor, RepeatMode.Count, true, true)
             .Should().Equal(Header, Separator, Actions);
     }
+
+    [Fact]
+    public void Several_selected_steps_show_a_summary_and_the_actions()
+    {
+        InspectorLayout.SelectionRows().Should().Equal(
+            InspectorRow.Header, InspectorRow.Summary, InspectorRow.Separator, InspectorRow.Actions);
+        InspectorLayout.TotalHeight(InspectorLayout.SelectionRows()).Should().BeLessThanOrEqualTo(InspectorLayout.Available);
+    }
 }

@@ -196,6 +196,72 @@ internal sealed unsafe partial class EditorWindow
             case EditorCommand.Save:
                 _host.Save(Handle);
                 break;
+            case EditorCommand.Wrap:
+                Wrap();
+                break;
+            case EditorCommand.Unwrap:
+                Applied(_editor.Unwrap());
+                break;
+        }
+    }
+
+    /// <summary>Bungkus: asks for Ulangi or Tahan sambil under the active row, then wraps the selection in it.</summary>
+    private void Wrap()
+    {
+        if (_editor.Selected < 0)
+        {
+            Applied(false);
+            return;
+        }
+
+        (int x, int y) = _list.RowAnchor(_editor.Selected);
+        StepKind[] kinds = [StepKind.Repeat, StepKind.HoldWhile];
+        int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, [.. kinds.Select(StepText.KindName)], new bool[kinds.Length], null,
+            _host.Modal);
+        if (chosen >= 0)
+        {
+            WrapIn(kinds[chosen]);
+        }
+    }
+
+    private void WrapIn(StepKind kind)
+    {
+        var empty = (BlockStep)StepDefaults.Create(kind, default);
+        Applied(_editor.Wrap(steps => empty with { Steps = steps }));
+        PInvoke.SetFocus(_list.Handle);
+    }
+
+    /// <summary>The list's right-click menu: what can be done with the selected steps.</summary>
+    private void OpenRowMenu(int x, int y)
+    {
+        string?[] items =
+        [
+            Format(Strings.MenuWrapIn, StepText.KindName(StepKind.Repeat)) + "\tCtrl+G",
+            Format(Strings.MenuWrapIn, StepText.KindName(StepKind.HoldWhile)),
+            Strings.MenuUnwrap + "\tCtrl+Shift+G",
+            null,
+            Strings.EditorDuplicate + "\tCtrl+D",
+            Strings.EditorDelete + "\tDel",
+        ];
+        bool[] enabled = [true, true, _editor.CanUnwrap, true, true, true];
+        int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, items, new bool[items.Length], enabled, _host.Modal);
+        switch (chosen)
+        {
+            case 0:
+                WrapIn(StepKind.Repeat);
+                break;
+            case 1:
+                WrapIn(StepKind.HoldWhile);
+                break;
+            case 2:
+                Run(EditorCommand.Unwrap);
+                break;
+            case 4:
+                Run(EditorCommand.Duplicate);
+                break;
+            case 5:
+                Run(EditorCommand.Delete);
+                break;
         }
     }
 

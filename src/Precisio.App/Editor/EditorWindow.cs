@@ -97,7 +97,7 @@ internal sealed unsafe partial class EditorWindow : Window
         _titleBar = new TitleBar(Handle, TitleButtons.Minimize | TitleButtons.Close, resizable: true, firstId: 50, _ => { });
         _titleBar.ApplyFrame();
         _add = AddButton(ButtonKind.Primary, Strings.EditorAddStep, "Ins");
-        _list = StepListView.Create(Handle, _editor, OnSelectionChanged, _palette, _fonts, _dpi);
+        _list = StepListView.Create(Handle, _editor, OnSelectionChanged, OpenRowMenu, _palette, _fonts, _dpi);
         CreatePanel();
         _duplicate = AddButton(ButtonKind.Outline, Strings.EditorDuplicate, "Ctrl+D");
         _delete = AddButton(ButtonKind.Ghost, Strings.EditorDelete, "Del");

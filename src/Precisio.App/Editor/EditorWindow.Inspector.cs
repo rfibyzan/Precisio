@@ -204,7 +204,7 @@ internal sealed unsafe partial class EditorWindow
             field.HasError = false;
         }
 
-        if (_editor.Selected < 0 || _editor.Rows[_editor.Selected].IsBlockEnd)
+        if (_editor.Selected < 0 || _editor.SelectedCount > 1 || _editor.Rows[_editor.Selected].IsBlockEnd)
         {
             _form = null;
             return;
@@ -526,9 +526,10 @@ internal sealed unsafe partial class EditorWindow
             StepRow row = _editor.Rows[_editor.Selected];
             StepKind kind = StepDefaults.KindOf(row.Step);
             StepForm? form = _form;
-            IReadOnlyList<InspectorRow> rows = InspectorLayout.Rows(kind,
-                form?.Hold ?? HoldTargetKind.Keys, form?.Position ?? PositionMode.Cursor, form?.Repeat ?? RepeatMode.Count,
-                _error is not null, blockEnd: form is null);
+            IReadOnlyList<InspectorRow> rows = _editor.SelectedCount > 1 ? InspectorLayout.SelectionRows()
+                : InspectorLayout.Rows(kind,
+                    form?.Hold ?? HoldTargetKind.Keys, form?.Position ?? PositionMode.Cursor, form?.Repeat ?? RepeatMode.Count,
+                    _error is not null, blockEnd: form is null);
             var choices = new Queue<Choice>(form is null ? [] : ChoicesFor(kind, form));
 
             int top = _inspector.top;
@@ -559,7 +560,8 @@ internal sealed unsafe partial class EditorWindow
                         PlaceText(rect, ref measure, visible);
                         break;
                     case InspectorRow.Summary:
-                        _panelTexts.Add(new PanelText(RepeatSummary((RepeatStep)row.Step), rect, PanelTextStyle.Help));
+                        string summary = _editor.SelectedCount > 1 ? Strings.EditorSelectionHelp : RepeatSummary((RepeatStep)row.Step);
+                        _panelTexts.Add(new PanelText(summary, rect, PanelTextStyle.Help));
                         break;
                     case InspectorRow.Error:
                         _panelTexts.Add(new PanelText(_error ?? string.Empty, rect, PanelTextStyle.Error));

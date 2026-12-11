@@ -86,6 +86,10 @@ public static class InspectorLayout
         return rows;
     }
 
+    /// <summary>The panel for several selected steps: what they are, a hint, and Duplicate and Delete.</summary>
+    public static IReadOnlyList<InspectorRow> SelectionRows() =>
+        [InspectorRow.Header, InspectorRow.Summary, InspectorRow.Separator, InspectorRow.Actions];
+
     public static int TotalHeight(IReadOnlyList<InspectorRow> rows) =>
         rows.Sum(Height) + (Gap * Math.Max(0, rows.Count - 1));
 

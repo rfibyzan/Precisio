@@ -151,3 +151,6 @@ IsIconic
 // Editor 6b review fixes
 IsChild
 GetForegroundWindow
+
+// Editor 6c
+ClientToScreen

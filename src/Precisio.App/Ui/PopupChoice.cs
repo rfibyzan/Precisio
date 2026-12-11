@@ -30,6 +30,17 @@ internal static unsafe class PopupChoice
     public static int ChooseIndex(HWND owner, HWND anchor, string?[] items, bool[] isChecked, uint dpi,
         Func<Func<int>, int> modal)
     {
+        PInvoke.GetWindowRect(anchor, out RECT rect);
+        return ChooseIndexAt(owner, rect.left, rect.bottom + Scale.By(4, dpi), items, isChecked, null, modal);
+    }
+
+    /// <summary>Opens the menu with its top-left corner at a screen point, e.g. under a row or at the mouse.</summary>
+    /// <param name="items">The entries; <c>null</c> is a separator. A tab separates an entry from its shortcut.</param>
+    /// <param name="isEnabled">Which entries can be chosen; <c>null</c> for all.</param>
+    /// <returns>The index of the chosen entry, or -1 when the menu is closed without a choice.</returns>
+    public static int ChooseIndexAt(HWND owner, int x, int y, string?[] items, bool[] isChecked, bool[]? isEnabled,
+        Func<Func<int>, int> modal)
+    {
         HMENU menu = PInvoke.CreatePopupMenu();
         for (int i = 0; i < items.Length; i++)
         {
@@ -45,15 +56,18 @@ internal static unsafe class PopupChoice
                 flags |= MENU_ITEM_FLAGS.MF_CHECKED;
             }
 
+            if (isEnabled is not null && !isEnabled[i])
+            {
+                flags |= MENU_ITEM_FLAGS.MF_GRAYED;
+            }
+
             fixed (char* chars = text)
             {
                 PInvoke.AppendMenu(menu, flags, (nuint)(i + 1), chars);
             }
         }
 
-        PInvoke.GetWindowRect(anchor, out RECT rect);
-        int chosen = modal(() => (int)PInvoke.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD,
-            rect.left, rect.bottom + Scale.By(4, dpi), owner, null));
+        int chosen = modal(() => (int)PInvoke.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD, x, y, owner, null));
         PInvoke.DestroyMenu(menu);
         return chosen - 1;
     }
