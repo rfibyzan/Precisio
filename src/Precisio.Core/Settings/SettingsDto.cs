@@ -13,6 +13,8 @@ internal sealed class SettingsDto
 
     public bool? AlwaysOnTop { get; set; }
 
+    public bool? MinimizeToTray { get; set; }
+
     public string? Tab { get; set; }
 
     public PositionDto? MainWindow { get; set; }

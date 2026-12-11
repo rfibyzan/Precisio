@@ -55,6 +55,7 @@ internal sealed unsafe class TitleBar
     private HWND _hot;
     private bool _active = true;
     private bool _pinned;
+    private bool _minimizesToTray;
     private uint _dpi = 96;
     private int _clientWidth;
 
@@ -113,6 +114,20 @@ internal sealed unsafe class TitleBar
         }
     }
 
+    /// <summary>Whether Minimize hides the window in the tray. Sets the button's accessible name and tooltip.</summary>
+    public bool MinimizesToTray
+    {
+        get => _minimizesToTray;
+        set
+        {
+            _minimizesToTray = value;
+            if (Find(TitleButtons.Minimize) is { } minimize)
+            {
+                SetName(minimize, MinimizeName());
+            }
+        }
+    }
+
     /// <summary>Enables or disables one of the bar's buttons; a disabled button is drawn faded and skipped by Tab.</summary>
     public void SetEnabled(TitleButtons kind, bool enabled)
     {
@@ -146,7 +161,6 @@ internal sealed unsafe class TitleBar
     public void Paint(ref Canvas canvas, int clientWidth, Palette palette, Fonts fonts, uint dpi)
     {
         int S(int pixels) => Scale.By(pixels, dpi);
-        float F(float pixels) => pixels * dpi / 96f;
         int bottom = Bottom(dpi);
         int line = Math.Max(1, S(1));
 
@@ -158,15 +172,11 @@ internal sealed unsafe class TitleBar
             canvas.Fill(new RECT { right = clientWidth, bottom = line }, palette.Border);
         }
 
-        // Logo: a rounded square with a ring and a dot.
         int logo = S(LogoSize);
         int logoLeft = S(LogoLeft);
         int logoTop = (bottom - logo) / 2;
-        canvas.FillRounded(new RECT { left = logoLeft, top = logoTop, right = logoLeft + logo, bottom = logoTop + logo }, F(5), palette.Primary);
-        float centerX = logoLeft + logo / 2f;
-        float centerY = logoTop + logo / 2f;
-        canvas.StrokeCircle(centerX, centerY, F(4.5f), F(1.5f), palette.PrimaryForeground);
-        canvas.FillCircle(centerX, centerY, F(1), palette.PrimaryForeground);
+        Logo.Paint(ref canvas, new RECT { left = logoLeft, top = logoTop, right = logoLeft + logo, bottom = logoTop + logo },
+            palette.Primary, palette.PrimaryForeground);
 
         Rgb titleInk = _active ? palette.Foreground : palette.MutedForeground;
         int textLeft = logoLeft + logo + S(TextGap);
@@ -430,7 +440,7 @@ internal sealed unsafe class TitleBar
         {
             TitleButtons.Settings => Strings.TitleSettings,
             TitleButtons.Pin => PinName(),
-            TitleButtons.Minimize => Strings.TitleMinimize,
+            TitleButtons.Minimize => MinimizeName(),
             _ => Strings.TitleClose,
         };
 
@@ -455,6 +465,8 @@ internal sealed unsafe class TitleBar
     }
 
     private string PinName() => _pinned ? Strings.TitlePinOn : Strings.TitlePinOff;
+
+    private string MinimizeName() => _minimizesToTray ? Strings.TitleMinimizeToTray : Strings.TitleMinimize;
 
     private HWND? Find(TitleButtons kind)
     {

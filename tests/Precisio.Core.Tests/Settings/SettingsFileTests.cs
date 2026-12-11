@@ -13,6 +13,7 @@ public class SettingsFileTests
     {
         Theme = ThemeChoice.Dark,
         AlwaysOnTop = true,
+        MinimizeToTray = true,
         Tab = AppTab.Macro,
         MainWindow = new WindowPosition(-1500, 40),
         AutoClicker = new AutoClickerForm
@@ -54,6 +55,7 @@ public class SettingsFileTests
 
         defaults.Theme.Should().Be(ThemeChoice.System);
         defaults.AlwaysOnTop.Should().BeFalse();
+        defaults.MinimizeToTray.Should().BeFalse();
         defaults.Tab.Should().Be(AppTab.AutoClicker);
         defaults.MainWindow.Should().BeNull();
         defaults.AutoClicker.Should().BeEquivalentTo(new AutoClickerForm());
@@ -115,6 +117,7 @@ public class SettingsFileTests
         string json = SettingsFile.Write(Changed);
 
         json.Should().Contain("\"version\": 1")
+            .And.Contain("\"minimizeToTray\": true")
             .And.Contain("\"theme\": \"dark\"")
             .And.Contain("\"tab\": \"macro\"")
             .And.Contain("\"milliseconds\": 4")

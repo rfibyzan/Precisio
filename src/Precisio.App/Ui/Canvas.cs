@@ -20,6 +20,17 @@ internal unsafe ref struct Canvas
         PInvoke.SetBkMode(dc, BACKGROUND_MODE.TRANSPARENT);
     }
 
+    /// <summary>
+    /// Draws shapes on a GDI+ image, keeping its transparency, which GDI would lose. Takes over
+    /// <paramref name="graphics"/>. Shapes only: <see cref="Fill"/> and text need a device context.
+    /// </summary>
+    public Canvas(GpGraphics* graphics)
+    {
+        _dc = default;
+        Configure(graphics);
+        _graphics = graphics;
+    }
+
     public void Fill(RECT rect, Rgb color)
     {
         EndShapes();
@@ -144,13 +155,18 @@ internal unsafe ref struct Canvas
             {
                 GpGraphics* graphics = null;
                 PInvoke.GdipCreateFromHDC(_dc, &graphics);
-                PInvoke.GdipSetSmoothingMode(graphics, SmoothingMode.SmoothingModeAntiAlias);
-                PInvoke.GdipSetPixelOffsetMode(graphics, PixelOffsetMode.PixelOffsetModeHalf);
+                Configure(graphics);
                 _graphics = graphics;
             }
 
             return _graphics;
         }
+    }
+
+    private static void Configure(GpGraphics* graphics)
+    {
+        PInvoke.GdipSetSmoothingMode(graphics, SmoothingMode.SmoothingModeAntiAlias);
+        PInvoke.GdipSetPixelOffsetMode(graphics, PixelOffsetMode.PixelOffsetModeHalf);
     }
 
     private static GpPen* Pen(Rgb color, float width)

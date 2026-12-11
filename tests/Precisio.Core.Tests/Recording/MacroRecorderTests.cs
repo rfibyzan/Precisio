@@ -27,7 +27,7 @@ public class MacroRecorderTests
             recorder.Add(e);
         }
 
-        return recorder.Finish(dropLastPress: false);
+        return recorder.Finish(RecordingCut.None);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class MacroRecorderTests
         recorder.Add(RecordedEvent.Move(2, At(2, 2)));
         recorder.Add(RecordedEvent.Move(3, At(3, 3)));
 
-        StepList steps = recorder.Finish(dropLastPress: false);
+        StepList steps = recorder.Finish(RecordingCut.None);
 
         steps.OfType<WaitStep>().Select(w => w.DurationUs).Should().Equal(333_333, 333_333, 333_334);
     }
@@ -185,7 +185,7 @@ public class MacroRecorderTests
         MacroRecorder recorder = Recorder();
         recorder.Add(RecordedEvent.Move(T(1), At(1, 1)));
 
-        recorder.Finish(dropLastPress: false).Should().Equal(Wait(1), Move(At(1, 1)));
+        recorder.Finish(RecordingCut.None).Should().Equal(Wait(1), Move(At(1, 1)));
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class MacroRecorderTests
         recorder.Add(RecordedEvent.Button(T(4), MouseButton.Left, down: true, At(9, 9)));
         recorder.Add(RecordedEvent.Button(T(5), MouseButton.Left, down: false, At(9, 9)));
 
-        recorder.Finish(dropLastPress: true)
+        recorder.Finish(RecordingCut.LastPress)
             .Should().Equal(Wait(1), Down(Keys.A), Wait(1), Up(Keys.A), Wait(1), Move(At(9, 9)));
     }
 
@@ -210,7 +210,7 @@ public class MacroRecorderTests
         recorder.Add(RecordedEvent.Key(T(2), Space, down: true));
         recorder.Add(RecordedEvent.Key(T(3), Space, down: false));
 
-        recorder.Finish(dropLastPress: true).Should().Equal(Wait(1), Move(At(9, 9)));
+        recorder.Finish(RecordingCut.LastPress).Should().Equal(Wait(1), Move(At(9, 9)));
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public class MacroRecorderTests
 
         recorder.IsFull.Should().BeTrue();
         recorder.StepCount.Should().Be(MacroRecorder.MaxSteps);
-        recorder.Finish(dropLastPress: false).Count.Should().Be(MacroRecorder.MaxSteps);
+        recorder.Finish(RecordingCut.None).Count.Should().Be(MacroRecorder.MaxSteps);
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public class MacroRecorderTests
         recorder.Add(RecordedEvent.Button(T(1), MouseButton.Right, down: true, At(9, 9)));
         recorder.Add(RecordedEvent.Button(T(2), MouseButton.Right, down: false, At(9, 9)));
 
-        recorder.Finish(dropLastPress: true)
+        recorder.Finish(RecordingCut.LastPress)
             .Should().Equal(Wait(1), MouseDown(MouseButton.Right, At(9, 9)), Wait(1), MouseUp(MouseButton.Right, At(9, 9)));
     }
 
@@ -277,6 +277,55 @@ public class MacroRecorderTests
         recorder.Add(RecordedEvent.Key(T(1), Keys.A, down: true));
         recorder.Add(RecordedEvent.Key(T(2), new Key(0x0D), down: true));
 
-        recorder.Finish(dropLastPress: true).Should().Equal(Wait(1), Down(Keys.A));
+        recorder.Finish(RecordingCut.LastPress).Should().Equal(Wait(1), Down(Keys.A));
+    }
+
+    [Fact]
+    public void Stopping_from_a_menu_drops_the_right_click_that_opened_it_and_the_click_on_the_item()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Key(T(1), Keys.A, down: true));
+        recorder.Add(RecordedEvent.Key(T(2), Keys.A, down: false));
+        recorder.Add(RecordedEvent.Button(T(3), MouseButton.Right, down: true, At(900, 1000)));
+        recorder.Add(RecordedEvent.Button(T(4), MouseButton.Right, down: false, At(900, 1000)));
+        recorder.Add(RecordedEvent.Move(T(5), At(880, 960)));
+        recorder.Add(RecordedEvent.Button(T(6), MouseButton.Left, down: true, At(880, 960)));
+        recorder.Add(RecordedEvent.Button(T(7), MouseButton.Left, down: false, At(880, 960)));
+
+        recorder.Finish(RecordingCut.MenuOpen).Should().Equal(Wait(1), Down(Keys.A), Wait(1), Up(Keys.A));
+    }
+
+    [Fact]
+    public void Stopping_from_a_menu_opened_with_the_menu_key_drops_that_key_press()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Move(T(1), At(9, 9)));
+        recorder.Add(RecordedEvent.Key(T(2), new Key(0x5D), down: true));
+        recorder.Add(RecordedEvent.Key(T(3), new Key(0x5D), down: false));
+        recorder.Add(RecordedEvent.Key(T(4), new Key(0x0D), down: true));
+
+        recorder.Finish(RecordingCut.MenuOpen).Should().Equal(Wait(1), Move(At(9, 9)));
+    }
+
+    [Fact]
+    public void Stopping_from_a_menu_keeps_right_clicks_before_the_last_one()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Button(T(1), MouseButton.Right, down: true, At(5, 5)));
+        recorder.Add(RecordedEvent.Button(T(2), MouseButton.Right, down: false, At(5, 5)));
+        recorder.Add(RecordedEvent.Button(T(3), MouseButton.Right, down: true, At(900, 1000)));
+
+        recorder.Finish(RecordingCut.MenuOpen)
+            .Should().Equal(Wait(1), MouseDown(MouseButton.Right, At(5, 5)), Wait(1), MouseUp(MouseButton.Right, At(5, 5)));
+    }
+
+    [Fact]
+    public void Stopping_from_a_menu_with_no_press_that_opened_it_drops_the_last_press()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Key(T(1), Keys.A, down: true));
+        recorder.Add(RecordedEvent.Button(T(2), MouseButton.Left, down: true, At(9, 9)));
+
+        recorder.Finish(RecordingCut.MenuOpen).Should().Equal(Wait(1), Down(Keys.A));
     }
 }

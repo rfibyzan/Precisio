@@ -7,6 +7,8 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Made by tools/logo/New-PrecisioIcon.ps1. Becomes icon resource 32512 (Window.AppIcon loads it). -->
+    <ApplicationIcon>Resources\Precisio.ico</ApplicationIcon>
     <RootNamespace>Precisio.App</RootNamespace>
     <AssemblyName>Precisio</AssemblyName>
 

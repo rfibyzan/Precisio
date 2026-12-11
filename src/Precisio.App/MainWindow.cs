@@ -6,6 +6,7 @@ using Precisio.Core.Clicking;
 using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
+using Precisio.Core.Recording;
 using Precisio.Core.Settings;
 using Precisio.Win32;
 using Windows.Win32;
@@ -34,6 +35,16 @@ internal sealed unsafe partial class MainWindow : Window
 
     /// <summary>Posted when the editor closes, so its rows are garbage by the time the GC runs.</summary>
     private const uint EditorGoneMessage = PInvoke.WM_APP + 4;
+
+    /// <summary>Clicks and keys on the tray icon.</summary>
+    private const uint TrayMessage = PInvoke.WM_APP + 5;
+
+    /// <summary>Posted from a minimize, to hide the window once the minimize is over.</summary>
+    private const uint HideToTrayMessage = PInvoke.WM_APP + 6;
+
+    private const int TrayShowId = 1;
+    private const int TrayStopId = 2;
+    private const int TrayExitId = 3;
 
     /// <summary>Esc with each combination of Alt, Ctrl, Shift and Win (the MOD_* bits 1-8) takes the id first + bits.</summary>
     private const int EmergencyFallbackFirstId = 0x10;
@@ -91,7 +102,17 @@ internal sealed unsafe partial class MainWindow : Window
     private nint _captureTarget;
     private KeyboardHook? _keyboardHook;
     private bool _alwaysOnTop;
+    private bool _minimizeToTray;
     private bool _showFastIntervalWarning;
+
+    /// <summary>Created in <see cref="Initialize"/>; there only while the window hides in the tray.</summary>
+    private TrayIcon? _tray;
+
+    /// <summary>Explorer broadcasts this when it starts again, with a new taskbar and no tray icons.</summary>
+    private uint _taskbarCreated;
+
+    /// <summary>The window's place the last time it was not minimized: what is saved, even from the tray.</summary>
+    private WindowPosition? _position;
 
     /// <summary>How many dialogs or menus with their own message loop are open; see <see cref="Modal{T}"/>.</summary>
     private int _modalDepth;
@@ -136,6 +157,10 @@ internal sealed unsafe partial class MainWindow : Window
         _speed = _settings.Playback.Speed;
         _playbackMode = _settings.Playback.RepeatMode;
         _bindings = _settings.Hotkeys;
+        _minimizeToTray = _settings.MinimizeToTray;
+        _position = _settings.MainWindow;
+        _tray = new TrayIcon(Handle, TrayMessage);
+        _taskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
         _hotkeys = new HotkeyFilter(_bindings.ToDictionary(), new AsyncKeyState());
         _keyboardHook = new KeyboardHook(OnKey);
         WarnIfHotkeysShared();
@@ -145,6 +170,7 @@ internal sealed unsafe partial class MainWindow : Window
             resizable: false, firstId: 50, OnTitleButton)
         {
             Title = Strings.AppTitle,
+            MinimizesToTray = _minimizeToTray,
         };
         _titleBar.ApplyFrame();
         CreateControls();
@@ -166,10 +192,43 @@ internal sealed unsafe partial class MainWindow : Window
             return handled;
         }
 
+        if (message == _taskbarCreated && _taskbarCreated != 0)
+        {
+            if (_tray?.Restore() == false)
+            {
+                PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_SHOWMINNOACTIVE); // Never leave Precisio unseen.
+            }
+
+            return default;
+        }
+
         switch (message)
         {
             case PInvoke.WM_ERASEBKGND:
                 return (LRESULT)1;
+
+            case PInvoke.WM_SIZE when wParam.Value == PInvoke.SIZE_MINIMIZED && _minimizeToTray:
+                PInvoke.PostMessage(Handle, HideToTrayMessage, 0, 0);
+                return default;
+
+            case HideToTrayMessage:
+                HideToTray();
+                return default;
+
+            case PInvoke.WM_WINDOWPOSCHANGED
+                when (((WINDOWPOS*)lParam.Value)->flags & SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW) != 0:
+                // Shown again, whichever way, and the taskbar button with it. Not WM_SHOWWINDOW: restoring a hidden
+                // minimized window does not send it.
+                _tray?.Hide();
+                break; // DefWindowProc turns this into WM_SIZE and WM_MOVE.
+
+            case PInvoke.WM_MOVE:
+                RememberPosition();
+                break;
+
+            case TrayMessage:
+                OnTrayMessage(wParam, lParam);
+                return default;
 
             case PInvoke.WM_PAINT:
                 Paint();
@@ -217,7 +276,7 @@ internal sealed unsafe partial class MainWindow : Window
                     recording.Drain();
                     if (recording.IsFull)
                     {
-                        StopRecording(byButton: false);
+                        StopRecording(RecordingCut.None);
                         return default;
                     }
                 }
@@ -235,6 +294,7 @@ internal sealed unsafe partial class MainWindow : Window
 
             case PInvoke.WM_SETTINGCHANGE when WindowTheme.IsColorSchemeChange(lParam):
                 ApplyTheme(); // Each window hears this itself; the others follow on their own.
+                _tray?.Refresh(); // The taskbar may have changed mode too.
                 return default;
 
             case PInvoke.WM_DPICHANGED:
@@ -258,12 +318,13 @@ internal sealed unsafe partial class MainWindow : Window
                 SettingsStorage.TrySave(CurrentSettings());
                 _session?.StopAndWait();
                 _macroSession?.StopAndWait();
-                _recording?.Stop(byButton: false); // Closing drops the recording with the window.
+                _recording?.Stop(RecordingCut.None); // Closing drops the recording with the window.
                 _recording = null;
                 PInvoke.DestroyWindow(Handle);
                 return default;
 
             case PInvoke.WM_DESTROY:
+                _tray?.Hide();
                 UnregisterEmergencyFallback();
                 _keyboardHook?.Dispose();
                 _fonts.Dispose();
@@ -527,6 +588,7 @@ internal sealed unsafe partial class MainWindow : Window
         if (result.Settings is not { } settings)
         {
             FieldError first = result.Errors[0];
+            RevealFromTray(activate: false); // Started by a hotkey from the tray: the error must be seen.
             _message = new Message(ErrorText(first), Tone.Error);
             Layout(resizeWindow: true);
             RedrawAll();
@@ -707,6 +769,7 @@ internal sealed unsafe partial class MainWindow : Window
 
         // Pengaturan disables this window, which would hide a run's Stop button behind it.
         _titleBar?.SetEnabled(TitleButtons.Settings, idle);
+        _tray?.SetStatus(TrayStatusNow());
         RedrawAll();
     }
 
@@ -785,7 +848,7 @@ internal sealed unsafe partial class MainWindow : Window
         // Like a dialog: this window waits, and hotkeys start nothing meanwhile (the emergency stop still works).
         _modalDepth++;
         PInvoke.EnableWindow(Handle, false);
-        var current = new SettingsChoice(AppTheme.Choice, _alwaysOnTop, _bindings);
+        var current = new SettingsChoice(AppTheme.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
         SettingsWindow.Open(Handle, current, ApplySettings, SetCaptureTarget, () =>
         {
             SetCaptureTarget(null);
@@ -813,7 +876,9 @@ internal sealed unsafe partial class MainWindow : Window
 
     private void ApplySettings(SettingsChoice choice)
     {
-        (ThemeChoice theme, bool alwaysOnTop, HotkeyBindings hotkeys) = choice;
+        (ThemeChoice theme, bool alwaysOnTop, bool minimizeToTray, HotkeyBindings hotkeys) = choice;
+        _minimizeToTray = minimizeToTray;
+        _titleBar!.MinimizesToTray = minimizeToTray;
         if (hotkeys != _bindings)
         {
             ApplyHotkeys(hotkeys);
@@ -888,18 +953,14 @@ internal sealed unsafe partial class MainWindow : Window
     /// <summary>Everything to remember, as it is now.</summary>
     private AppSettings CurrentSettings()
     {
-        WindowPosition? position = _settings.MainWindow;
-        if (!PInvoke.IsIconic(Handle) && PInvoke.GetWindowRect(Handle, out RECT rect))
-        {
-            position = new WindowPosition(rect.left, rect.top);
-        }
-
+        RememberPosition();
         return new AppSettings
         {
             Theme = AppTheme.Choice,
             AlwaysOnTop = _alwaysOnTop,
+            MinimizeToTray = _minimizeToTray,
             Tab = _page == Page.Macro ? AppTab.Macro : AppTab.AutoClicker,
-            MainWindow = position,
+            MainWindow = _position,
             AutoClicker = ReadForm(),
             Playback = ReadPlaybackForm(),
             Hotkeys = _bindings,

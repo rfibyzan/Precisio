@@ -28,6 +28,7 @@ public sealed class MacroRecorder
     private const int WheelDelta = 120;
     private const int SpaceKey = 0x20;
     private const int EnterKey = 0x0D;
+    private const int MenuKey = 0x5D;
 
     private readonly long _start;
     private readonly long _ticksPerSecond;
@@ -46,6 +47,9 @@ public sealed class MacroRecorder
 
     /// <summary>Index of the last press that can push a button (left click, Space, Enter), or -1.</summary>
     private int _lastPress = -1;
+
+    /// <summary>Index of the last press that opens a context menu (right button, Menu key), or -1.</summary>
+    private int _lastMenuPress = -1;
 
     /// <param name="startTimestamp">When recording began, in the events' clock.</param>
     /// <param name="ticksPerSecond">The frequency of that clock (<c>Stopwatch.Frequency</c>).</param>
@@ -98,19 +102,25 @@ public sealed class MacroRecorder
         {
             _lastPress = _steps.Count;
         }
+        else if (OpensMenu(e))
+        {
+            _lastMenuPress = _steps.Count;
+        }
 
         _steps.AddRange(actions);
         _lastUs = at;
     }
 
     /// <summary>The steps recorded so far, with no Wait after the last.</summary>
-    /// <param name="dropLastPress">
-    /// Recording was stopped with Precisio's own button: leave out the press on it, the last left click, Space or
-    /// Enter, and everything after.
-    /// </param>
-    public StepList Finish(bool dropLastPress)
+    /// <param name="cut">What to leave out at the end: the presses that stopped the recording.</param>
+    public StepList Finish(RecordingCut cut)
     {
-        int count = dropLastPress && _lastPress >= 0 ? _lastPress : _steps.Count;
+        int count = cut switch
+        {
+            RecordingCut.MenuOpen when _lastMenuPress >= 0 => _lastMenuPress,
+            RecordingCut.MenuOpen or RecordingCut.LastPress when _lastPress >= 0 => _lastPress,
+            _ => _steps.Count,
+        };
         while (count > 0 && _steps[count - 1] is WaitStep)
         {
             count--;
@@ -190,6 +200,13 @@ public sealed class MacroRecorder
     {
         RecordedKind.ButtonDown => e.Data == (int)MouseButton.Left,
         RecordedKind.KeyDown => e.Data is SpaceKey or EnterKey,
+        _ => false,
+    };
+
+    private static bool OpensMenu(RecordedEvent e) => e.Kind switch
+    {
+        RecordedKind.ButtonDown => e.Data == (int)MouseButton.Right,
+        RecordedKind.KeyDown => e.Data == MenuKey,
         _ => false,
     };
 

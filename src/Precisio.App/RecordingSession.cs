@@ -48,13 +48,13 @@ internal sealed class RecordingSession
     }
 
     /// <summary>Removes the mouse hook and returns what was recorded. UI thread.</summary>
-    /// <param name="byButton">Stopped with Precisio's own button: leave out the press on it.</param>
-    public StepList Stop(bool byButton)
+    /// <param name="cut">What to leave out at the end: the presses that stopped the recording.</param>
+    public StepList Stop(RecordingCut cut)
     {
         _stopped = true;
         _mouse.Dispose();
         Drain();
-        return _recorder.Finish(byButton);
+        return _recorder.Finish(cut);
     }
 
     private void Queue(RecordedEvent e)

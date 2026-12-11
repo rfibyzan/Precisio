@@ -30,6 +30,9 @@ public sealed record AppSettings
 
     public bool AlwaysOnTop { get; init; }
 
+    /// <summary>Minimizing the main window hides it in the notification area instead of the taskbar.</summary>
+    public bool MinimizeToTray { get; init; }
+
     /// <summary>The tab the main window opens on.</summary>
     public AppTab Tab { get; init; } = AppTab.AutoClicker;
 

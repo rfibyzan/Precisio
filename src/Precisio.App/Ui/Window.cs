@@ -29,6 +29,8 @@ internal abstract unsafe class Window
                 lpfnWndProc = &WindowProcedure,
                 hInstance = Instance,
                 hCursor = cursor,
+                hIcon = AppIcon(SYSTEM_METRICS_INDEX.SM_CXICON),
+                hIconSm = AppIcon(SYSTEM_METRICS_INDEX.SM_CXSMICON),
                 lpszClassName = className,
             };
 
@@ -37,6 +39,17 @@ internal abstract unsafe class Window
                 throw new Win32Exception();
             }
         }
+    }
+
+    /// <summary>
+    /// Precisio's icon (<c>ApplicationIcon</c>, which the compiler stores as icon resource 32512) at the size of
+    /// <paramref name="metric"/>. Shared: Windows keeps one copy and frees it with the process.
+    /// </summary>
+    private static HICON AppIcon(SYSTEM_METRICS_INDEX metric)
+    {
+        int size = PInvoke.GetSystemMetrics(metric);
+        return (HICON)(nint)PInvoke.LoadImage(Instance, (PCWSTR)(char*)32512, GDI_IMAGE_TYPE.IMAGE_ICON, size, size,
+            IMAGE_FLAGS.LR_SHARED).Value;
     }
 
     protected static HINSTANCE Instance => (HINSTANCE)(nint)PInvoke.GetModuleHandle((PCWSTR)null).Value;

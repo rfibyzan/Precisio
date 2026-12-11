@@ -67,6 +67,7 @@ public static class SettingsFile
             Version = CurrentVersion,
             Theme = NameOf(s_themes, settings.Theme),
             AlwaysOnTop = settings.AlwaysOnTop,
+            MinimizeToTray = settings.MinimizeToTray,
             Tab = NameOf(s_tabs, settings.Tab),
             MainWindow = settings.MainWindow is { } at ? new PositionDto { X = at.X, Y = at.Y } : null,
             AutoClicker = new AutoClickerDto
@@ -130,6 +131,7 @@ public static class SettingsFile
         {
             Theme = ValueOf(s_themes, file.Theme, ThemeChoice.System),
             AlwaysOnTop = file.AlwaysOnTop ?? false,
+            MinimizeToTray = file.MinimizeToTray ?? false,
             Tab = ValueOf(s_tabs, file.Tab, AppTab.AutoClicker),
             MainWindow = file.MainWindow is { X: { } x, Y: { } y } ? new WindowPosition(x, y) : null,
             AutoClicker = new AutoClickerForm

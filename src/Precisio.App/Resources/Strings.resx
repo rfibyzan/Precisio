@@ -16,6 +16,15 @@
   <data name="AlwaysOnTop" xml:space="preserve"><value>Selalu di atas</value></data>
   <data name="TitleSettings" xml:space="preserve"><value>Pengaturan</value></data>
   <data name="TitleMinimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="TitleMinimizeToTray" xml:space="preserve"><value>Minimize ke tray</value></data>
+  <data name="MinimizeToTray" xml:space="preserve"><value>Minimize ke system tray</value></data>
+  <data name="TrayShow" xml:space="preserve"><value>Tampilkan Precisio</value></data>
+  <data name="TrayStop" xml:space="preserve"><value>Hentikan</value></data>
+  <data name="TrayStopRecording" xml:space="preserve"><value>Berhenti merekam</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Keluar</value></data>
+  <data name="TrayTipClicking" xml:space="preserve"><value>Precisio: auto clicker berjalan</value></data>
+  <data name="TrayTipPlaying" xml:space="preserve"><value>Precisio: macro diputar</value></data>
+  <data name="TrayTipRecording" xml:space="preserve"><value>Precisio: merekam macro</value></data>
   <data name="TitleClose" xml:space="preserve"><value>Tutup</value></data>
   <data name="TitlePinOn" xml:space="preserve"><value>Selalu di atas: aktif</value></data>
   <data name="TitlePinOff" xml:space="preserve"><value>Selalu di atas: nonaktif</value></data>

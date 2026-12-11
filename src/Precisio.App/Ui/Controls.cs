@@ -130,4 +130,8 @@ internal static class Native
 
     /// <summary>TrackPopupMenuEx returns the chosen item instead of posting WM_COMMAND.</summary>
     public const uint TPM_RETURNCMD = 0x0100;
+
+    /// <summary>Tray icon, version 4: chosen with a click (NIN_SELECT), or with Enter or Space (NIN_KEYSELECT).</summary>
+    public const uint NIN_SELECT = PInvoke.WM_USER;
+    public const uint NIN_KEYSELECT = PInvoke.WM_USER + 1;
 }

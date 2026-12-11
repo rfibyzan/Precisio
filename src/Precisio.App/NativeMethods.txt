@@ -162,3 +162,18 @@ MonitorFromRect
 GetWindowLongPtr
 SetWindowLongPtr
 WM_ENDSESSION
+
+// Icons and tray
+LoadImage
+DestroyIcon
+Shell_NotifyIcon
+NOTIFYICON_VERSION_4
+RegisterWindowMessage
+SetMenuDefaultItem
+GetDpiForSystem
+SIZE_MINIMIZED
+GdipCreateBitmapFromScan0
+GdipGetImageGraphicsContext
+GdipCreateHICONFromBitmap
+GdipDisposeImage
+WINDOWPOS

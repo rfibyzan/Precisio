@@ -38,6 +38,7 @@ internal sealed unsafe class SettingsWindow : Window
     private readonly Action<HWND?> _setCapture;
     private readonly Action _onClosing;
     private readonly bool _initialAlwaysOnTop;
+    private readonly bool _initialMinimizeToTray;
     private readonly List<OwnerButton> _buttons = [];
     private readonly List<(string Text, RECT Rect, TextStyle Style)> _texts = [];
     private readonly Dictionary<HotkeyAction, HotkeyField> _hotkeyFields = [];
@@ -45,6 +46,7 @@ internal sealed unsafe class SettingsWindow : Window
     private HotkeyBindings _hotkeys;
     private OwnerButton[] _themeButtons = [];
     private OwnerButton _alwaysOnTop = null!;
+    private OwnerButton _minimizeToTray = null!;
     private OwnerButton _restore = null!;
     private OwnerButton _cancel = null!;
     private OwnerButton _save = null!;
@@ -66,6 +68,7 @@ internal sealed unsafe class SettingsWindow : Window
         _owner = owner;
         _theme = current.Theme;
         _initialAlwaysOnTop = current.AlwaysOnTop;
+        _initialMinimizeToTray = current.MinimizeToTray;
         _hotkeys = current.Hotkeys;
         _onSave = onSave;
         _setCapture = setCapture;
@@ -140,6 +143,8 @@ internal sealed unsafe class SettingsWindow : Window
         ];
         _alwaysOnTop = AddButton(ButtonKind.Checkbox, Strings.AlwaysOnTop, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _alwaysOnTop.Checked = _initialAlwaysOnTop;
+        _minimizeToTray = AddButton(ButtonKind.Checkbox, Strings.MinimizeToTray, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
+        _minimizeToTray.Checked = _initialMinimizeToTray;
         _restore = AddButton(ButtonKind.Ghost, Strings.SettingsRestoreDefaults, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _cancel = AddButton(ButtonKind.Outline, Strings.Cancel, WINDOW_STYLE.WS_TABSTOP);
         _save = AddButton(ButtonKind.Primary, Strings.SettingsSave, WINDOW_STYLE.WS_TABSTOP);
@@ -343,15 +348,16 @@ internal sealed unsafe class SettingsWindow : Window
             return;
         }
 
-        if (button == _alwaysOnTop)
+        if (button == _alwaysOnTop || button == _minimizeToTray)
         {
-            _alwaysOnTop.Checked = !_alwaysOnTop.Checked;
-            PInvoke.InvalidateRect(_alwaysOnTop.Hwnd, (RECT*)null, false);
+            button.Checked = !button.Checked;
+            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
         }
         else if (button == _restore)
         {
             _theme = AppSettings.Default.Theme;
             _alwaysOnTop.Checked = AppSettings.Default.AlwaysOnTop;
+            _minimizeToTray.Checked = AppSettings.Default.MinimizeToTray;
             _hotkeys = AppSettings.Default.Hotkeys;
             foreach ((HotkeyAction action, HotkeyField field) in _hotkeyFields)
             {
@@ -380,7 +386,7 @@ internal sealed unsafe class SettingsWindow : Window
             return; // Enter in a field while Simpan is disabled.
         }
 
-        var choice = new SettingsChoice(_theme, _alwaysOnTop.Checked, _hotkeys);
+        var choice = new SettingsChoice(_theme, _alwaysOnTop.Checked, _minimizeToTray.Checked, _hotkeys);
         Close();
         _onSave(choice);
     }
@@ -491,9 +497,14 @@ internal sealed unsafe class SettingsWindow : Window
         // Umum
         _texts.Add((Strings.SettingsGeneral, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
-        int checkboxWidth = S(24) + measure.MeasureWidth(_alwaysOnTop.Text, _fonts.Body) + S(4);
-        Place(_alwaysOnTop.Hwnd, Rect(left, y - S(2), checkboxWidth, S(24)));
-        y += S(20) + S(20);
+        foreach (OwnerButton checkbox in new[] { _alwaysOnTop, _minimizeToTray })
+        {
+            int checkboxWidth = S(24) + measure.MeasureWidth(checkbox.Text, _fonts.Body) + S(4);
+            Place(checkbox.Hwnd, Rect(left, y - S(2), checkboxWidth, S(24)));
+            y += S(20) + S(12);
+        }
+
+        y += S(8);
 
         // Footer
         _footerLine = Rect(0, y, S(ClientWidth), Math.Max(1, S(1)));

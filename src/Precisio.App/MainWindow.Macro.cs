@@ -244,7 +244,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     {
         if (_recording is not null)
         {
-            StopRecording(byButton);
+            StopRecording(byButton ? RecordingCut.LastPress : RecordingCut.None);
             return;
         }
 
@@ -283,7 +283,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         EditorWindow.Current?.RecordingChanged();
     }
 
-    private void StopRecording(bool byButton)
+    private void StopRecording(RecordingCut cut)
     {
         if (_recording is not { } session)
         {
@@ -291,7 +291,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         }
 
         _recording = null;
-        StepList steps = session.Stop(byButton);
+        StepList steps = session.Stop(cut);
         PInvoke.KillTimer(Handle, StatusTimer);
         _record.Danger = false;
         SetButtonText(_record, Strings.Record);
