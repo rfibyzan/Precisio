@@ -122,7 +122,7 @@ internal static class StepText
     public static string Group(long value) =>
         value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', Units.GroupSeparator);
 
-    private static string Target(HoldTarget target) => target switch
+    public static string Target(HoldTarget target) => target switch
     {
         HeldKeys keys => keys.Keys.ToString(),
         HeldMouseButton mouse => Format(Strings.RowHoldMouse, Button(mouse.Button)),

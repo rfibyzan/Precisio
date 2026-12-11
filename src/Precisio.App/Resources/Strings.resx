@@ -164,4 +164,49 @@
   <data name="KeyCaptureLabel" xml:space="preserve"><value>Tombol atau kombinasi</value></data>
   <data name="KeyCaptureHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombolnya. Hotkey Precisio (F6, F8, F9, Esc) tidak bisa direkam di sini; pilih dari daftar.</value></data>
   <data name="KeyCaptureList" xml:space="preserve"><value>Atau pilih dari daftar…</value></data>
+  <data name="InspectorHold" xml:space="preserve"><value>Yang ditahan</value></data>
+  <data name="InspectorHoldKeys" xml:space="preserve"><value>Tombol keyboard</value></data>
+  <data name="InspectorHoldMouse" xml:space="preserve"><value>Tombol mouse</value></data>
+  <data name="InspectorRepeat" xml:space="preserve"><value>Berapa kali</value></data>
+  <data name="InspectorRepeatCount" xml:space="preserve"><value>Sejumlah</value></data>
+  <data name="InspectorRepeatForever" xml:space="preserve"><value>Terus sampai dihentikan</value></data>
+  <data name="InspectorRounds" xml:space="preserve"><value>Jumlah putaran</value></data>
+  <data name="InspectorRoundsHelp" xml:space="preserve"><value>1 sampai 1.000.000</value></data>
+  <data name="InspectorDuration" xml:space="preserve"><value>Durasi</value></data>
+  <data name="InspectorWaitHelp" xml:space="preserve"><value>0 sampai 24 jam</value></data>
+  <data name="InspectorHoldHelp" xml:space="preserve"><value>Setelah itu {0} dilepas</value></data>
+  <data name="InspectorRepeatSummary" xml:space="preserve"><value>Isi blok {0} langkah · satu putaran {1} · total {2}</value></data>
+  <data name="InspectorText" xml:space="preserve"><value>Teks</value></data>
+  <data name="InspectorTextHelp" xml:space="preserve"><value>Baris baru dikirim sebagai Enter.</value></data>
+  <data name="InspectorPosition" xml:space="preserve"><value>Posisi</value></data>
+  <data name="InspectorPositionCursor" xml:space="preserve"><value>Posisi kursor saat itu</value></data>
+  <data name="InspectorPositionFixed" xml:space="preserve"><value>Koordinat tetap</value></data>
+  <data name="InspectorPick" xml:space="preserve"><value>Pilih di layar</value></data>
+  <data name="InspectorAction" xml:space="preserve"><value>Aksi</value></data>
+  <data name="InspectorClickDown" xml:space="preserve"><value>Tahan</value></data>
+  <data name="InspectorClickUp" xml:space="preserve"><value>Lepas</value></data>
+  <data name="InspectorKeyPress" xml:space="preserve"><value>Tekan</value></data>
+  <data name="InspectorKeyDown" xml:space="preserve"><value>Tahan</value></data>
+  <data name="InspectorKeyUp" xml:space="preserve"><value>Lepas</value></data>
+  <data name="InspectorDirection" xml:space="preserve"><value>Arah</value></data>
+  <data name="InspectorScrollUp" xml:space="preserve"><value>Atas</value></data>
+  <data name="InspectorScrollDown" xml:space="preserve"><value>Bawah</value></data>
+  <data name="InspectorScrollLeft" xml:space="preserve"><value>Kiri</value></data>
+  <data name="InspectorScrollRight" xml:space="preserve"><value>Kanan</value></data>
+  <data name="InspectorTicks" xml:space="preserve"><value>Jumlah tik</value></data>
+  <data name="InspectorTicksHelp" xml:space="preserve"><value>1 sampai 100</value></data>
+  <data name="InspectorUnit" xml:space="preserve"><value>Satuan</value></data>
+  <data name="InspectorX" xml:space="preserve"><value>X</value></data>
+  <data name="InspectorY" xml:space="preserve"><value>Y</value></data>
+  <data name="ButtonX1" xml:space="preserve"><value>X1</value></data>
+  <data name="ButtonX2" xml:space="preserve"><value>X2</value></data>
+  <data name="StepErrorNotANumber" xml:space="preserve"><value>Isi dengan angka.</value></data>
+  <data name="StepErrorDecimalSeparator" xml:space="preserve"><value>Pakai koma untuk desimal, tanpa pemisah ribuan.</value></data>
+  <data name="StepErrorDurationTooLong" xml:space="preserve"><value>Durasi maksimal 24 jam.</value></data>
+  <data name="StepErrorDurationTooShort" xml:space="preserve"><value>Durasi minimal 1 ms.</value></data>
+  <data name="StepErrorNotAWholeNumber" xml:space="preserve"><value>Isi dengan bilangan bulat.</value></data>
+  <data name="StepErrorTicks" xml:space="preserve"><value>Jumlah tik 1 sampai 100.</value></data>
+  <data name="StepErrorRounds" xml:space="preserve"><value>Jumlah putaran 1 sampai 1.000.000.</value></data>
+  <data name="StepErrorTextEmpty" xml:space="preserve"><value>Teks tidak boleh kosong.</value></data>
+  <data name="StepErrorTextTooLong" xml:space="preserve"><value>Teks maksimal 10.000 karakter.</value></data>
 </root>

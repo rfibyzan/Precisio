@@ -93,24 +93,6 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
-    private void LayoutInspector(ref Canvas measure)
-    {
-        _eyebrow = Rect(_inspector.left, _inspector.top, _inspector.right - _inspector.left, S(16));
-        _title = Rect(_inspector.left, _eyebrow.bottom + S(2), _eyebrow.right - _eyebrow.left, S(24));
-        _separator = Rect(_inspector.left, _title.bottom + S(20), _eyebrow.right - _eyebrow.left, Math.Max(1, S(1)));
-
-        bool selected = _editor.Selected >= 0;
-        int top = _separator.bottom + S(20);
-        int duplicateWidth = ButtonPainter.Width(ref measure, _duplicate, _fonts, _dpi);
-        Place(_duplicate.Hwnd, Rect(_inspector.left, top, duplicateWidth, S(ButtonHeight)));
-        int deleteWidth = ButtonPainter.Width(ref measure, _delete, _fonts, _dpi);
-        Place(_delete.Hwnd, Rect(_inspector.left + duplicateWidth + S(8), top, deleteWidth, S(ButtonHeight)));
-
-        var show = selected ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE;
-        PInvoke.ShowWindow(_duplicate.Hwnd, show);
-        PInvoke.ShowWindow(_delete.Hwnd, show);
-    }
-
     private static void Place(HWND hwnd, RECT rect) =>
         PInvoke.SetWindowPos(hwnd, default, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
@@ -135,6 +117,13 @@ internal sealed unsafe partial class EditorWindow
         {
             PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
         }
+
+        foreach (TextField field in _fields)
+        {
+            PInvoke.InvalidateRect(field.Edit, (RECT*)null, true);
+        }
+
+        PInvoke.InvalidateRect(_keyCapture.Hwnd, (RECT*)null, false);
     }
 
     private void Paint()
@@ -189,7 +178,7 @@ internal sealed unsafe partial class EditorWindow
         StepRow row = _editor.Rows[_editor.Selected];
         canvas.Label(Format(Strings.EditorStepNumber, StepText.Group(row.Number)), _eyebrow, _fonts.TinyStrong, p.MutedForeground);
         canvas.Label(InspectorTitle(row), _title, _fonts.Title, p.Foreground);
-        canvas.Fill(_separator, p.Border);
+        PaintPanel(ref canvas);
     }
 
     private static string InspectorTitle(StepRow row)

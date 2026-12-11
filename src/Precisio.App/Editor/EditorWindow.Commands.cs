@@ -109,6 +109,12 @@ internal sealed unsafe partial class EditorWindow
 
     private void OnCommand(int id, uint notification)
     {
+        if (_fields.Find(f => f.Id == id) is { } field)
+        {
+            OnFieldNotification(field, notification);
+            return;
+        }
+
         // Enter and Esc from the dialog manager: the editor has no default button, and Esc is the emergency stop.
         if (id is IdOk or IdCancel || notification != Native.BN_CLICKED)
         {
@@ -185,8 +191,7 @@ internal sealed unsafe partial class EditorWindow
         _host.DocumentChanged();
         PInvoke.SetTimer(Handle, CollectTimer, CollectDelayMs, null);
         _list.Refresh();
-        LayoutInspector();
-        RedrawInspector();
+        LoadInspector();
         RedrawHeader();
 
         // Deleting the last step hides Duplikat and Hapus; a hidden button must not keep the focus.

@@ -4,6 +4,7 @@ using Precisio.App.Ui;
 using Precisio.Core.Macros.Editing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Controls;
 using Windows.Win32.UI.WindowsAndMessaging;
 
@@ -59,6 +60,7 @@ internal sealed unsafe partial class EditorWindow : Window
         {
             RegisterClass(ClassName, ArrowCursor);
             StepListView.Register();
+            KeyCaptureField.Register();
             s_registered = true;
         }
 
@@ -96,16 +98,18 @@ internal sealed unsafe partial class EditorWindow : Window
         _titleBar.ApplyFrame();
         _add = AddButton(ButtonKind.Primary, Strings.EditorAddStep, "Ins");
         _list = StepListView.Create(Handle, _editor, OnSelectionChanged, _palette, _fonts, _dpi);
+        CreatePanel();
         _duplicate = AddButton(ButtonKind.Outline, Strings.EditorDuplicate, "Ctrl+D");
         _delete = AddButton(ButtonKind.Ghost, Strings.EditorDelete, "Del");
         _delete.Danger = true;
         _save = AddButton(ButtonKind.Secondary, Strings.MacroSave, "Ctrl+S");
 
         UpdateTitle();
+        LoadForm();
         Layout();
     }
 
-    private OwnerButton AddButton(ButtonKind kind, string text, string hint)
+    private OwnerButton AddButton(ButtonKind kind, string text, string? hint)
     {
         int id = 200 + _buttons.Count;
         HWND hwnd = CreateChild("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
@@ -151,6 +155,10 @@ internal sealed unsafe partial class EditorWindow : Window
 
                 return default;
 
+            case PInvoke.WM_CTLCOLOREDIT:
+            case PInvoke.WM_CTLCOLORSTATIC:
+                return FieldPainter.ColorEdit((HDC)(nint)wParam.Value, enabled: message == PInvoke.WM_CTLCOLOREDIT, _palette);
+
             case PInvoke.WM_GETMINMAXINFO:
                 (int minWidth, int minHeight) = MinimumSize();
                 ((MINMAXINFO*)lParam.Value)->ptMinTrackSize = new System.Drawing.Point(minWidth, minHeight);
@@ -164,6 +172,7 @@ internal sealed unsafe partial class EditorWindow : Window
                 _palette = Palette.FromSystem();
                 WindowTheme.ApplyTitleBar(Handle, _palette);
                 _list.SetTheme(_palette, _fonts, _dpi);
+                _keyCapture.SetTheme(_palette, _fonts, _dpi);
                 RedrawAll();
                 return default;
 
@@ -194,11 +203,7 @@ internal sealed unsafe partial class EditorWindow : Window
         return base.OnMessage(message, wParam, lParam);
     }
 
-    private void OnSelectionChanged()
-    {
-        LayoutInspector();
-        RedrawInspector();
-    }
+    private void OnSelectionChanged() => LoadInspector();
 
     private void UpdateTitle()
     {
@@ -221,11 +226,14 @@ internal sealed unsafe partial class EditorWindow : Window
         Fonts old = _fonts;
         _fonts = new Fonts(dpi);
         _list.SetTheme(_palette, _fonts, _dpi);
-        old.Dispose();
+        _keyCapture.SetTheme(_palette, _fonts, _dpi);
         PInvoke.SetWindowPos(Handle, default, suggested->left, suggested->top,
             suggested->right - suggested->left, suggested->bottom - suggested->top,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         Layout();
+
+        // Disposed only now: until Layout the fields still use the old font.
+        old.Dispose();
     }
 
     private static string Format(string format, params object[] args) =>
