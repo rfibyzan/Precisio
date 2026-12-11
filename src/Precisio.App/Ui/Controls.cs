@@ -71,6 +71,9 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, string nam
 
     public string? Suffix { get; } = suffix;
 
+    /// <summary>Text painted inside the frame before the value, such as "X".</summary>
+    public string? Prefix { get; init; }
+
     /// <summary>The painted frame, in the main window's client coordinates.</summary>
     public RECT Frame { get; set; }
 

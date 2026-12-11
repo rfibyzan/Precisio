@@ -171,21 +171,8 @@ internal sealed unsafe partial class MainWindow
         return (rect.right - rect.left, rect.bottom - rect.top);
     }
 
-    private void PlaceField(TextField field, RECT frame, ref Canvas measure)
-    {
-        field.Frame = frame;
-        PInvoke.SendMessage(field.Edit, PInvoke.WM_SETFONT, (nuint)(nint)_fonts.Body.Value, 0);
-        PInvoke.SendMessage(field.Edit, Native.EM_SETMARGINS, Native.EC_LEFTMARGIN | Native.EC_RIGHTMARGIN, 0);
-
-        int suffix = field.Suffix is null ? 0 : measure.MeasureWidth(field.Suffix, _fonts.Body) + S(8);
-        int lineHeight = LineHeight(_fonts.Body);
-        int height = frame.bottom - frame.top;
-        Place(field.Edit, Rect(
-            frame.left + S(12),
-            frame.top + (height - lineHeight) / 2,
-            frame.right - frame.left - S(24) - suffix,
-            lineHeight));
-    }
+    private void PlaceField(TextField field, RECT frame, ref Canvas measure) =>
+        FieldPainter.Place(field, frame, ref measure, _fonts, _dpi);
 
     /// <summary>Sizes a radio to its label and returns its right edge.</summary>
     private int PlaceRadio(OwnerButton radio, int x, int y, ref Canvas measure)
@@ -206,16 +193,6 @@ internal sealed unsafe partial class MainWindow
 
     private static RECT Rect(int x, int y, int width, int height) =>
         new() { left = x, top = y, right = x + width, bottom = y + height };
-
-    private int LineHeight(HFONT font)
-    {
-        HDC dc = PInvoke.CreateCompatibleDC(default);
-        HGDIOBJ old = PInvoke.SelectObject(dc, font);
-        PInvoke.GetTextMetrics(dc, out TEXTMETRICW metrics);
-        PInvoke.SelectObject(dc, old);
-        PInvoke.DeleteDC(dc);
-        return metrics.tmHeight;
-    }
 
     private void Paint()
     {
@@ -281,7 +258,7 @@ internal sealed unsafe partial class MainWindow
         {
             if (field.Page == _page)
             {
-                PaintFieldFrame(ref canvas, field, focus == field.Edit);
+                FieldPainter.PaintFrame(ref canvas, field, focus == field.Edit, _palette, _fonts, _dpi);
             }
         }
 
@@ -303,28 +280,6 @@ internal sealed unsafe partial class MainWindow
         }
 
         PaintStatus(ref canvas, _statusRect);
-    }
-
-    private void PaintFieldFrame(ref Canvas canvas, TextField field, bool focused)
-    {
-        Palette p = _palette;
-        bool enabled = PInvoke.IsWindowEnabled(field.Edit);
-        Rgb border = field.HasError ? p.Destructive : focused ? p.Ring : p.ControlBorder;
-        if (!enabled)
-        {
-            border = border.Over(p.Background, 0.5);
-        }
-
-        canvas.FillRounded(field.Frame, S(6), p.Background);
-        canvas.StrokeRounded(field.Frame, S(6), focused ? S(2) : Math.Max(1, S(1)), border);
-
-        if (field.Suffix is { } suffix)
-        {
-            RECT text = field.Frame;
-            text.right -= S(12);
-            Rgb color = enabled ? p.MutedForeground : p.MutedForeground.Over(p.Background, 0.5);
-            canvas.Label(suffix, text, _fonts.Body, color, DRAW_TEXT_FORMAT.DT_RIGHT);
-        }
     }
 
     private void PaintBanner(ref Canvas canvas, RECT rect, string text, Tone tone)
@@ -405,15 +360,6 @@ internal sealed unsafe partial class MainWindow
         }
 
         return text;
-    }
-
-    private LRESULT ColorEdit(HDC dc, bool enabled)
-    {
-        Palette p = _palette;
-        PInvoke.SetTextColor(dc, (COLORREF)(enabled ? p.Foreground : p.MutedForeground).ColorRef);
-        PInvoke.SetBkColor(dc, (COLORREF)p.Background.ColorRef);
-        PInvoke.SetDCBrushColor(dc, (COLORREF)p.Background.ColorRef);
-        return (LRESULT)(nint)PInvoke.GetStockObject(GET_STOCK_OBJECT_FLAGS.DC_BRUSH).Value;
     }
 
     private void DrawButton(DRAWITEMSTRUCT* item)

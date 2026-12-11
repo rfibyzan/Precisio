@@ -184,7 +184,7 @@ internal sealed unsafe partial class MainWindow : Window
 
             case PInvoke.WM_CTLCOLOREDIT:
             case PInvoke.WM_CTLCOLORSTATIC:
-                return ColorEdit((HDC)(nint)wParam.Value, enabled: message == PInvoke.WM_CTLCOLOREDIT);
+                return FieldPainter.ColorEdit((HDC)(nint)wParam.Value, enabled: message == PInvoke.WM_CTLCOLOREDIT, _palette);
 
             case PInvoke.WM_COMMAND:
                 if (_titleBar?.TryCommand((int)(wParam.Value & 0xFFFF), (uint)((wParam.Value >> 16) & 0xFFFF)) != true)
@@ -696,30 +696,8 @@ internal sealed unsafe partial class MainWindow : Window
     }
 
     private T Choose<T>(OwnerButton anchor, (T Value, string Text)[] options, T current)
-        where T : struct, Enum
-    {
-        HMENU menu = PInvoke.CreatePopupMenu();
-        for (int i = 0; i < options.Length; i++)
-        {
-            MENU_ITEM_FLAGS flags = MENU_ITEM_FLAGS.MF_STRING;
-            if (EqualityComparer<T>.Default.Equals(options[i].Value, current))
-            {
-                flags |= MENU_ITEM_FLAGS.MF_CHECKED;
-            }
-
-            fixed (char* text = options[i].Text)
-            {
-                PInvoke.AppendMenu(menu, flags, (nuint)(i + 1), text);
-            }
-        }
-
-        PInvoke.GetWindowRect(anchor.Hwnd, out RECT rect);
-        int chosen = Modal(() => (int)PInvoke.TrackPopupMenuEx(menu,
-            Native.TPM_RETURNCMD,
-            rect.left, rect.bottom + Scale.By(4, _dpi), Handle, null));
-        PInvoke.DestroyMenu(menu);
-        return chosen > 0 ? options[chosen - 1].Value : current;
-    }
+        where T : struct, Enum =>
+        PopupChoice.Choose(Handle, anchor.Hwnd, options, current, _dpi, Modal);
 
     private void PickLocation()
     {
