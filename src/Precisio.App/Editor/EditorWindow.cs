@@ -34,7 +34,7 @@ internal sealed unsafe partial class EditorWindow : Window
     private OwnerButton _delete = null!;
     private OwnerButton _save = null!;
     private OwnerButton _testPlay = null!;
-    private Palette _palette = Palette.FromSystem();
+    private Palette _palette = AppTheme.Palette;
     private Fonts _fonts = null!;
     private uint _dpi;
 
@@ -183,11 +183,7 @@ internal sealed unsafe partial class EditorWindow : Window
                 return default;
 
             case PInvoke.WM_SETTINGCHANGE when WindowTheme.IsColorSchemeChange(lParam):
-                _palette = Palette.FromSystem();
-                WindowTheme.ApplyTitleBar(Handle, _palette);
-                _list.SetTheme(_palette, _fonts, _dpi);
-                _keyCapture.SetTheme(_palette, _fonts, _dpi);
-                RedrawAll();
+                ApplyTheme();
                 return default;
 
             case PInvoke.WM_DPICHANGED:
@@ -220,6 +216,16 @@ internal sealed unsafe partial class EditorWindow : Window
         }
 
         return base.OnMessage(message, wParam, lParam);
+    }
+
+    /// <summary>Repaints with <see cref="AppTheme.Palette"/>, after Windows or Pengaturan changed the theme.</summary>
+    public void ApplyTheme()
+    {
+        _palette = AppTheme.Palette;
+        WindowTheme.ApplyTitleBar(Handle, _palette);
+        _list.SetTheme(_palette, _fonts, _dpi);
+        _keyCapture.SetTheme(_palette, _fonts, _dpi);
+        RedrawAll();
     }
 
     private void OnSelectionChanged() => LoadInspector();

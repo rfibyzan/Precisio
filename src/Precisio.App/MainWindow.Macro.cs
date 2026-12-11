@@ -64,10 +64,10 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _speedButtons = MacroPlaybackForm.SpeedPresets.Select(speed => AddButton(ButtonKind.Segment, SpeedText(speed))).ToArray();
 
         _playCountMode = AddButton(ButtonKind.Radio, Strings.PlaybackCount);
-        _playCount = AddField(PlaybackField.RepeatCount, Strings.PlaybackCount, "1", Strings.SuffixTimes, digitsOnly: true);
+        _playCount = AddField(PlaybackField.RepeatCount, Strings.PlaybackCount, _settings.Playback.RepeatCount, Strings.SuffixTimes, digitsOnly: true);
         _playForeverMode = AddButton(ButtonKind.Radio, Strings.PlaybackForever);
         _playForMode = AddButton(ButtonKind.Radio, Strings.PlaybackFor);
-        _playMinutes = AddField(PlaybackField.DurationMinutes, Strings.PlaybackFor, "5", Strings.SuffixMinutes, digitsOnly: true);
+        _playMinutes = AddField(PlaybackField.DurationMinutes, Strings.PlaybackFor, _settings.Playback.DurationMinutes, Strings.SuffixMinutes, digitsOnly: true);
 
         _record = AddButton(ButtonKind.Outline, Strings.Record);
         _record.Hint = HotkeyFilter.Defaults[HotkeyAction.Record].ToString();

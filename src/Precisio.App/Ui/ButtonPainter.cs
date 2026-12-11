@@ -95,6 +95,33 @@ internal static unsafe class ButtonPainter
                 break;
             }
 
+            case ButtonKind.Checkbox:
+            {
+                int size = S(16);
+                int top = (rect.top + rect.bottom - size) / 2;
+                var box = new RECT { left = rect.left, top = top, right = rect.left + size, bottom = top + size };
+                float corner = S(4);
+                if (button.Checked)
+                {
+                    canvas.FillRounded(box, corner, Fade(p.Primary));
+                    float stroke = Math.Max(1.5f, S(1) * 1.75f);
+                    float x = box.left;
+                    float y = box.top;
+                    canvas.Line(x + S(4), y + S(8), x + S(7), y + S(11), stroke, Fade(p.PrimaryForeground));
+                    canvas.Line(x + S(7), y + S(11), x + S(12), y + S(5), stroke, Fade(p.PrimaryForeground));
+                }
+                else
+                {
+                    canvas.StrokeRounded(box, corner, Math.Max(1, S(1)), Fade(p.ControlBorder));
+                }
+
+                RECT text = rect;
+                text.left += S(24);
+                canvas.Label(button.Text, text, fonts.Body, Fade(p.Foreground));
+                radius = S(4);
+                break;
+            }
+
             case ButtonKind.Primary:
             {
                 Rgb fill = button.Danger ? p.Destructive : p.Primary;

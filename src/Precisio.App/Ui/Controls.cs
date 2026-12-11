@@ -1,4 +1,4 @@
-﻿using Windows.Win32;
+using Windows.Win32;
 using Windows.Win32.Foundation;
 
 namespace Precisio.App.Ui;
@@ -19,6 +19,9 @@ internal enum ButtonKind
     Select,
 
     Radio,
+
+    /// <summary>A box with a check mark when <see cref="OwnerButton.Checked"/>, and the label after it.</summary>
+    Checkbox,
     Primary,
 
     /// <summary>Filled with the secondary colour: the editor's Simpan.</summary>
@@ -43,7 +46,7 @@ internal sealed class OwnerButton(HWND hwnd, int id, ButtonKind kind, string tex
     /// <summary>Keyboard shortcut shown after the label, such as "F6".</summary>
     public string? Hint { get; set; }
 
-    /// <summary>Selected tab or chosen radio.</summary>
+    /// <summary>Selected tab, chosen radio or ticked checkbox.</summary>
     public bool Checked { get; set; }
 
     /// <summary>The tab this control belongs to, or <c>null</c> for one shown on every tab.</summary>
@@ -100,6 +103,9 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, string nam
 internal static class Native
 {
     public const uint BS_OWNERDRAW = 0x000B;
+
+    /// <summary>The button reports BN_SETFOCUS and BN_KILLFOCUS.</summary>
+    public const uint BS_NOTIFY = 0x4000;
     public const uint ES_AUTOHSCROLL = 0x0080;
     public const uint ES_NUMBER = 0x2000;
 
@@ -112,6 +118,7 @@ internal static class Native
     public const uint BM_CLICK = 0x00F5;
 
     public const uint BN_CLICKED = 0;
+    public const uint BN_SETFOCUS = 6;
     public const uint EN_SETFOCUS = 0x0100;
     public const uint EN_KILLFOCUS = 0x0200;
     public const uint EN_CHANGE = 0x0300;

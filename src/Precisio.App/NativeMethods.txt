@@ -1,4 +1,4 @@
-﻿// Windows and messages
+// Windows and messages
 RegisterClassEx
 CreateWindowEx
 DestroyWindow
@@ -156,3 +156,9 @@ GetForegroundWindow
 ClientToScreen
 GetCapture
 ScreenToClient
+// Settings window and remembered position
+MonitorFromWindow
+MonitorFromRect
+GetWindowLongPtr
+SetWindowLongPtr
+WM_ENDSESSION

@@ -227,4 +227,17 @@
   <data name="RecordingFull" xml:space="preserve"><value>Rekaman berhenti sendiri di {0} langkah: batas satu rekaman, supaya filenya tetap bisa dibuka.</value></data>
   <data name="RecordingFailedTitle" xml:space="preserve"><value>Rekaman tidak bisa dimulai</value></data>
   <data name="EditorRecordHere" xml:space="preserve"><value>Rekam di sini</value></data>
+  <data name="SettingsAppearance" xml:space="preserve"><value>Tampilan</value></data>
+  <data name="SettingsTheme" xml:space="preserve"><value>Tema</value></data>
+  <data name="ThemeSystem" xml:space="preserve"><value>Ikuti Windows</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Terang</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Gelap</value></data>
+  <data name="SettingsGeneral" xml:space="preserve"><value>Umum</value></data>
+  <data name="SettingsRestoreDefaults" xml:space="preserve"><value>Kembalikan default</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Batal</value></data>
+  <data name="SettingsSave" xml:space="preserve"><value>Simpan</value></data>
+  <data name="SettingsSaveFailedTitle" xml:space="preserve"><value>Pengaturan tidak tersimpan</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Pengaturan berlaku sampai Precisio ditutup, tapi tidak bisa disimpan ke {0}.
+
+{1}</value></data>
 </root>

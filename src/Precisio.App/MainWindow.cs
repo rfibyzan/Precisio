@@ -6,6 +6,7 @@ using Precisio.Core.Clicking;
 using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
+using Precisio.Core.Settings;
 using Precisio.Win32;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -66,7 +67,10 @@ internal sealed unsafe partial class MainWindow : Window
     private OwnerButton _pick = null!;
     private OwnerButton _start = null!;
 
-    private Palette _palette = Palette.FromSystem();
+    /// <summary>What was saved last time: the starting values, and what stays when a value cannot be read now.</summary>
+    private readonly AppSettings _settings;
+
+    private Palette _palette = AppTheme.Palette;
     private Fonts _fonts = null!;
     private uint _dpi = 96;
 
@@ -89,8 +93,9 @@ internal sealed unsafe partial class MainWindow : Window
     private int _modalDepth;
     private Message? _message;
 
-    private MainWindow()
+    private MainWindow(AppSettings settings)
     {
+        _settings = settings;
     }
 
     private enum Tone
@@ -105,7 +110,9 @@ internal sealed unsafe partial class MainWindow : Window
     public static MainWindow Show()
     {
         RegisterClass(ClassName, ArrowCursor);
-        var window = new MainWindow();
+        AppSettings settings = SettingsStorage.Load();
+        AppTheme.Choice = settings.Theme;
+        var window = new MainWindow(settings);
         window.Create(ClassName, Strings.AppTitle, Style, default,
             PInvoke.CW_USEDEFAULT, PInvoke.CW_USEDEFAULT, 0, 0);
         window.Initialize();
@@ -118,6 +125,12 @@ internal sealed unsafe partial class MainWindow : Window
         _dpi = PInvoke.GetDpiForWindow(Handle);
         _fonts = new Fonts(_dpi);
         WindowTheme.ApplyTitleBar(Handle, _palette);
+        _mouseButton = _settings.AutoClicker.Button;
+        _clickType = _settings.AutoClicker.ClickType;
+        _repeatMode = _settings.AutoClicker.RepeatMode;
+        _positionMode = _settings.AutoClicker.PositionMode;
+        _speed = _settings.Playback.Speed;
+        _playbackMode = _settings.Playback.RepeatMode;
         KeyChord startStop = HotkeyFilter.Defaults[HotkeyAction.StartStop];
         KeyChord record = HotkeyFilter.Defaults[HotkeyAction.Record];
         KeyChord play = HotkeyFilter.Defaults[HotkeyAction.Play];
@@ -148,7 +161,7 @@ internal sealed unsafe partial class MainWindow : Window
         }
 
         // Before the other controls: creation order is the Tab order.
-        _titleBar = new TitleBar(Handle, TitleButtons.Pin | TitleButtons.Minimize | TitleButtons.Close,
+        _titleBar = new TitleBar(Handle, TitleButtons.Settings | TitleButtons.Pin | TitleButtons.Minimize | TitleButtons.Close,
             resizable: false, firstId: 50, OnTitleButton)
         {
             Title = Strings.AppTitle,
@@ -157,7 +170,13 @@ internal sealed unsafe partial class MainWindow : Window
         CreateControls();
 
         UpdateEnabledState();
+        UpdateFastIntervalWarning();
         Layout(resizeWindow: true);
+        RestorePosition();
+        if (_settings.AlwaysOnTop)
+        {
+            SetAlwaysOnTop(true);
+        }
     }
 
     protected override LRESULT OnMessage(uint message, WPARAM wParam, LPARAM lParam)
@@ -235,9 +254,7 @@ internal sealed unsafe partial class MainWindow : Window
                 return default;
 
             case PInvoke.WM_SETTINGCHANGE when WindowTheme.IsColorSchemeChange(lParam):
-                _palette = Palette.FromSystem();
-                WindowTheme.ApplyTitleBar(Handle, _palette);
-                RedrawAll();
+                ApplyTheme(); // Each window hears this itself; the others follow on their own.
                 return default;
 
             case PInvoke.WM_DPICHANGED:
@@ -251,7 +268,14 @@ internal sealed unsafe partial class MainWindow : Window
             case PInvoke.WM_CLOSE when EditorWindow.Current is { } editor && !editor.Close():
                 return default; // The user kept the editor open, and its unsaved changes.
 
+            case PInvoke.WM_ENDSESSION when wParam.Value != 0:
+                // Logoff or shutdown ends the process without WM_CLOSE.
+                SettingsStorage.TrySave(CurrentSettings());
+                return default;
+
             case PInvoke.WM_CLOSE:
+                SettingsWindow.Current?.Cancel();
+                SettingsStorage.TrySave(CurrentSettings());
                 _session?.StopAndWait();
                 _macroSession?.StopAndWait();
                 _recording?.Stop(byButton: false); // Closing drops the recording with the window.
@@ -275,28 +299,28 @@ internal sealed unsafe partial class MainWindow : Window
         // Creation order is the Tab order; hidden controls drop out of it.
         _creatingPage = null;
         _tabAutoClicker = AddButton(ButtonKind.Segment, Strings.TabAutoClicker);
-        _tabAutoClicker.Checked = true;
         _tabMacro = AddButton(ButtonKind.Segment, Strings.TabMacro);
 
         _creatingPage = Page.AutoClicker;
-        _hours = AddField(AutoClickerField.Hours, Strings.Hours, "0", suffix: null, digitsOnly: true);
-        _minutes = AddField(AutoClickerField.Minutes, Strings.Minutes, "0", suffix: null, digitsOnly: true);
-        _seconds = AddField(AutoClickerField.Seconds, Strings.Seconds, "0", suffix: null, digitsOnly: true);
-        _milliseconds = AddField(AutoClickerField.Milliseconds, Strings.Milliseconds, "100", suffix: null, digitsOnly: true);
-        _intervalJitter = AddField(AutoClickerField.IntervalJitter, Strings.IntervalJitter, "0", Strings.SuffixPlusMinusMs, digitsOnly: true);
+        AutoClickerForm saved = _settings.AutoClicker;
+        _hours = AddField(AutoClickerField.Hours, Strings.Hours, saved.Hours, suffix: null, digitsOnly: true);
+        _minutes = AddField(AutoClickerField.Minutes, Strings.Minutes, saved.Minutes, suffix: null, digitsOnly: true);
+        _seconds = AddField(AutoClickerField.Seconds, Strings.Seconds, saved.Seconds, suffix: null, digitsOnly: true);
+        _milliseconds = AddField(AutoClickerField.Milliseconds, Strings.Milliseconds, saved.Milliseconds, suffix: null, digitsOnly: true);
+        _intervalJitter = AddField(AutoClickerField.IntervalJitter, Strings.IntervalJitter, saved.IntervalJitter, Strings.SuffixPlusMinusMs, digitsOnly: true);
 
         _buttonSelect = AddButton(ButtonKind.Select, ButtonName(_mouseButton));
         _clickTypeSelect = AddButton(ButtonKind.Select, ClickTypeName(_clickType));
 
         _repeatUntilStopped = AddButton(ButtonKind.Radio, Strings.RepeatUntilStopped);
         _repeatCountMode = AddButton(ButtonKind.Radio, Strings.RepeatCount);
-        _repeatCount = AddField(AutoClickerField.RepeatCount, Strings.RepeatCountField, "10", Strings.SuffixTimes, digitsOnly: true);
+        _repeatCount = AddField(AutoClickerField.RepeatCount, Strings.RepeatCountField, saved.RepeatCount, Strings.SuffixTimes, digitsOnly: true);
 
         _positionCursor = AddButton(ButtonKind.Radio, Strings.PositionCursor);
         _positionFixed = AddButton(ButtonKind.Radio, Strings.PositionFixed);
-        _x = AddField(AutoClickerField.X, "X", "0", "X", digitsOnly: false);
-        _y = AddField(AutoClickerField.Y, "Y", "0", "Y", digitsOnly: false);
-        _positionJitter = AddField(AutoClickerField.PositionJitter, Strings.PositionJitterField, "0", Strings.SuffixPlusMinusPx, digitsOnly: true);
+        _x = AddField(AutoClickerField.X, "X", saved.X, "X", digitsOnly: false);
+        _y = AddField(AutoClickerField.Y, "Y", saved.Y, "Y", digitsOnly: false);
+        _positionJitter = AddField(AutoClickerField.PositionJitter, Strings.PositionJitterField, saved.PositionJitter, Strings.SuffixPlusMinusPx, digitsOnly: true);
         _pick = AddButton(ButtonKind.Outline, Strings.Pick);
 
         _start = AddButton(ButtonKind.Primary, Strings.Start);
@@ -305,7 +329,7 @@ internal sealed unsafe partial class MainWindow : Window
 
         _creatingPage = Page.Macro;
         CreateMacroControls();
-        ShowPage(Page.AutoClicker);
+        ShowPage(_settings.Tab == AppTab.Macro ? Page.Macro : Page.AutoClicker);
     }
 
     private OwnerButton AddButton(ButtonKind kind, string text)
@@ -691,6 +715,8 @@ internal sealed unsafe partial class MainWindow : Window
             SetEnabled(button.Hwnd, enabled);
         }
 
+        // Pengaturan disables this window, which would hide a run's Stop button behind it.
+        _titleBar?.SetEnabled(TitleButtons.Settings, idle);
         RedrawAll();
     }
 
@@ -737,9 +763,9 @@ internal sealed unsafe partial class MainWindow : Window
         });
     }
 
-    private void ToggleAlwaysOnTop()
+    private void SetAlwaysOnTop(bool alwaysOnTop)
     {
-        _alwaysOnTop = !_alwaysOnTop;
+        _alwaysOnTop = alwaysOnTop;
         PInvoke.SetWindowPos(Handle, _alwaysOnTop ? HWND.HWND_TOPMOST : HWND.HWND_NOTOPMOST, 0, 0, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         _titleBar!.Pinned = _alwaysOnTop;
@@ -749,8 +775,106 @@ internal sealed unsafe partial class MainWindow : Window
     {
         if (button == TitleButtons.Pin)
         {
-            ToggleAlwaysOnTop();
+            // Pin and "Selalu di atas" are one setting; Pin keeps it at once, without Pengaturan.
+            SetAlwaysOnTop(!_alwaysOnTop);
+            SettingsStorage.TrySave(CurrentSettings());
         }
+        else if (button == TitleButtons.Settings)
+        {
+            OpenSettings();
+        }
+    }
+
+    private void OpenSettings()
+    {
+        if (IsRunning)
+        {
+            return;
+        }
+
+        // Like a dialog: this window waits, and hotkeys start nothing meanwhile (the emergency stop still works).
+        _modalDepth++;
+        PInvoke.EnableWindow(Handle, false);
+        SettingsWindow.Open(Handle, AppTheme.Choice, _alwaysOnTop, ApplySettings, () =>
+        {
+            PInvoke.EnableWindow(Handle, true);
+            _modalDepth--;
+        });
+    }
+
+    private void ApplySettings(ThemeChoice theme, bool alwaysOnTop)
+    {
+        if (theme != AppTheme.Choice)
+        {
+            AppTheme.Choice = theme;
+            ApplyTheme();
+            EditorWindow.Current?.ApplyTheme();
+        }
+
+        if (alwaysOnTop != _alwaysOnTop)
+        {
+            SetAlwaysOnTop(alwaysOnTop);
+        }
+
+        try
+        {
+            SettingsStorage.Save(CurrentSettings());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Modal(() => PInvoke.MessageBox(Handle,
+                string.Format(CultureInfo.CurrentCulture, Strings.SettingsSaveFailed, SettingsStorage.FilePath, error.Message),
+                Strings.SettingsSaveFailedTitle, MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONWARNING));
+        }
+    }
+
+    private void ApplyTheme()
+    {
+        _palette = AppTheme.Palette;
+        WindowTheme.ApplyTitleBar(Handle, _palette);
+        RedrawAll();
+    }
+
+    /// <summary>Everything to remember, as it is now.</summary>
+    private AppSettings CurrentSettings()
+    {
+        WindowPosition? position = _settings.MainWindow;
+        if (!PInvoke.IsIconic(Handle) && PInvoke.GetWindowRect(Handle, out RECT rect))
+        {
+            position = new WindowPosition(rect.left, rect.top);
+        }
+
+        return new AppSettings
+        {
+            Theme = AppTheme.Choice,
+            AlwaysOnTop = _alwaysOnTop,
+            Tab = _page == Page.Macro ? AppTab.Macro : AppTab.AutoClicker,
+            MainWindow = position,
+            AutoClicker = ReadForm(),
+            Playback = ReadPlaybackForm(),
+        };
+    }
+
+    /// <summary>
+    /// Moves the window to where it was, if the middle of its title bar is still on a monitor there; otherwise
+    /// Windows' own position stays.
+    /// </summary>
+    private void RestorePosition()
+    {
+        if (_settings.MainWindow is not { } saved)
+        {
+            return;
+        }
+
+        PInvoke.GetWindowRect(Handle, out RECT rect);
+        var caption = new System.Drawing.Point(saved.X + (rect.right - rect.left) / 2, saved.Y + S(TitleBar.Height) / 2);
+        if (PInvoke.MonitorFromPoint(caption, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONULL).IsNull)
+        {
+            return;
+        }
+
+        PInvoke.SetWindowPos(Handle, default, saved.X, saved.Y, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
     }
 
     private void OnDpiChanged(uint dpi, RECT* suggested)

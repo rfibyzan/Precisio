@@ -113,6 +113,16 @@ internal sealed unsafe class TitleBar
         }
     }
 
+    /// <summary>Enables or disables one of the bar's buttons; a disabled button is drawn faded and skipped by Tab.</summary>
+    public void SetEnabled(TitleButtons kind, bool enabled)
+    {
+        if (Find(kind) is { } button && PInvoke.IsWindowEnabled(button) != enabled)
+        {
+            PInvoke.EnableWindow(button, enabled);
+            PInvoke.InvalidateRect(button, (RECT*)null, false);
+        }
+    }
+
     /// <summary>The bar's bottom in client pixels.</summary>
     public int Bottom(uint dpi) => Scale.By(Height, dpi);
 
@@ -333,8 +343,9 @@ internal sealed unsafe class TitleBar
     private void PaintButton(ref Canvas canvas, TitleButtons kind, HWND hwnd, RECT rect, uint state, Palette p, uint dpi)
     {
         float F(float pixels) => pixels * dpi / 96f;
-        bool pressed = (state & Native.ODS_SELECTED) != 0;
-        bool hot = hwnd == _hot;
+        bool disabled = (state & Native.ODS_DISABLED) != 0;
+        bool pressed = !disabled && (state & Native.ODS_SELECTED) != 0;
+        bool hot = !disabled && hwnd == _hot;
         bool focusRing = (state & Native.ODS_FOCUS) != 0 && (state & Native.ODS_NOFOCUSRECT) == 0;
         float radius = F(6);
 
@@ -359,6 +370,11 @@ internal sealed unsafe class TitleBar
         if (!_active && !hot && !pressed)
         {
             ink = p.MutedForeground;
+        }
+
+        if (disabled)
+        {
+            ink = ink.Over(fill ?? p.Background, 0.5);
         }
 
         canvas.Fill(rect, p.Background);
