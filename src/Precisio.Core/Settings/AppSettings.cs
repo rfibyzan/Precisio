@@ -1,4 +1,5 @@
 using Precisio.Core.Clicking;
+using Precisio.Core.Hotkeys;
 using Precisio.Core.Macros;
 
 namespace Precisio.Core.Settings;
@@ -40,4 +41,6 @@ public sealed record AppSettings
 
     /// <summary>The Macro tab's speed and repetition, as they were left.</summary>
     public MacroPlaybackForm Playback { get; init; } = new();
+
+    public HotkeyBindings Hotkeys { get; init; } = HotkeyBindings.Default;
 }

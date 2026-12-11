@@ -100,13 +100,14 @@ internal sealed unsafe partial class EditorWindow : Window
         _titleBar = new TitleBar(Handle, TitleButtons.Minimize | TitleButtons.Close, resizable: true, firstId: 50, _ => { });
         _titleBar.ApplyFrame();
         _add = AddButton(ButtonKind.Primary, Strings.EditorAddStep, "Ins");
-        _record = AddButton(ButtonKind.Outline, Strings.EditorRecordHere, HotkeyFilter.Defaults[HotkeyAction.Record].ToString());
+        _record = AddButton(ButtonKind.Outline, Strings.EditorRecordHere, _host.Hotkeys.Record?.ToString());
         _list = StepListView.Create(Handle, _editor, OnSelectionChanged, OpenRowMenu, DropSteps, _palette, _fonts, _dpi);
+        _list.EmptyHelp = EmptyHelp();
         CreatePanel();
         _duplicate = AddButton(ButtonKind.Outline, Strings.EditorDuplicate, "Ctrl+D");
         _delete = AddButton(ButtonKind.Ghost, Strings.EditorDelete, "Del");
         _delete.Danger = true;
-        _testPlay = AddButton(ButtonKind.Outline, Strings.EditorTestPlay, HotkeyFilter.Defaults[HotkeyAction.Play].ToString());
+        _testPlay = AddButton(ButtonKind.Outline, Strings.EditorTestPlay, _host.Hotkeys.Play?.ToString());
         _save = AddButton(ButtonKind.Secondary, Strings.MacroSave, "Ctrl+S");
 
         UpdateTitle();
@@ -216,6 +217,20 @@ internal sealed unsafe partial class EditorWindow : Window
         }
 
         return base.OnMessage(message, wParam, lParam);
+    }
+
+    private string EmptyHelp() => _host.Hotkeys.Record is { } record
+        ? string.Format(CultureInfo.CurrentCulture, Strings.EditorEmptyHelp, record)
+        : Strings.EditorEmptyHelpNoHotkey;
+
+    /// <summary>The hotkeys changed in Pengaturan: show the new ones on the buttons.</summary>
+    public void HotkeysChanged()
+    {
+        _record.Hint = _host.Hotkeys.Record?.ToString();
+        _testPlay.Hint = _host.Hotkeys.Play?.ToString();
+        _list.EmptyHelp = EmptyHelp();
+        Layout();
+        RedrawAll();
     }
 
     /// <summary>Repaints with <see cref="AppTheme.Palette"/>, after Windows or Pengaturan changed the theme.</summary>

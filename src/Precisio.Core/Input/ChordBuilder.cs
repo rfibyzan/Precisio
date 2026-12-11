@@ -12,8 +12,50 @@ public sealed class ChordBuilder
     private readonly HashSet<Key> _held = [];
     private readonly List<Key> _captured = [];
 
-    /// <summary>Keys the field cannot capture, or that few keyboards have, in the order the list shows them.</summary>
-    public static IReadOnlyList<Key> ListKeys { get; } = BuildListKeys();
+    private static readonly IReadOnlyList<IReadOnlyList<Key>> s_fixedGroups =
+    [
+        Codes(0x11, 0x10, 0x12, 0x5B), // Ctrl, Shift, Alt, Win
+        Codes(0xA2, 0xA3, 0xA0, 0xA1, 0xA4, 0xA5, 0x5C), // left and right modifiers, RightWin
+        Codes(0x7C, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87), // F13 to F24
+        Codes(0x13, 0x2C, 0x5D), // Pause, PrintScreen, Menu
+    ];
+
+    /// <summary>
+    /// Keys the field cannot capture, or that few keyboards have, in the groups the list shows. The first group is
+    /// the main keys of Precisio's hotkeys (the hook takes them first), then Esc and Tab, which the field leaves
+    /// to the dialog.
+    /// </summary>
+    /// <param name="hotkeyKeys">The main key of each hotkey in use.</param>
+    public static IReadOnlyList<IReadOnlyList<Key>> ListKeyGroups(IReadOnlyList<Key> hotkeyKeys)
+    {
+        var first = new List<Key>();
+        void Add(Key key)
+        {
+            if (first.Contains(key))
+            {
+                return;
+            }
+
+            foreach (IReadOnlyList<Key> group in s_fixedGroups)
+            {
+                if (group.Contains(key))
+                {
+                    return;
+                }
+            }
+
+            first.Add(key);
+        }
+
+        foreach (Key key in hotkeyKeys)
+        {
+            Add(key);
+        }
+
+        Add(Keys.Escape);
+        Add(Tab);
+        return [first, .. s_fixedGroups];
+    }
 
     /// <summary>Whether a key that went down in the field is still held.</summary>
     public bool IsCapturing => _held.Count > 0;
@@ -82,16 +124,14 @@ public sealed class ChordBuilder
         return keys.Count < KeyChord.MaxKeys ? KeyChord.Of([.. keys, picked]) : current;
     }
 
-    private static Key[] BuildListKeys()
+    private static Key[] Codes(params ushort[] codes)
     {
-        ushort[] codes =
-        [
-            0x75, 0x77, 0x78, 0x1B, 0x09, // F6, F8, F9, Esc, Tab
-            0x11, 0x10, 0x12, 0x5B, // Ctrl, Shift, Alt, Win
-            0xA2, 0xA3, 0xA0, 0xA1, 0xA4, 0xA5, 0x5C, // left and right modifiers, RightWin
-            0x7C, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, // F13 to F24
-            0x13, 0x2C, 0x5D, // Pause, PrintScreen, Menu
-        ];
-        return [.. codes.Select(code => new Key(code))];
+        var keys = new Key[codes.Length];
+        for (int i = 0; i < codes.Length; i++)
+        {
+            keys[i] = new Key(codes[i]);
+        }
+
+        return keys;
     }
 }

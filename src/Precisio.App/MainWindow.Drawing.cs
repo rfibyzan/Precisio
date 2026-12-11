@@ -1,7 +1,7 @@
 using System.Globalization;
 using Precisio.App.Resources;
 using Precisio.App.Ui;
-using Precisio.Core.Hotkeys;
+using Precisio.Core.Input;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -333,17 +333,23 @@ internal sealed unsafe partial class MainWindow
         badgeText.left += S(10) + S(6) + S(6);
         canvas.Label(badge, badgeText, _fonts.SmallStrong, badgeInk);
 
-        // Right: "Emergency stop [Esc]"; while recording, which sends nothing and leaves Esc to record, "[F8]".
-        string key = (recording ? HotkeyFilter.Defaults[HotkeyAction.Record] : HotkeyFilter.Defaults[HotkeyAction.Emergency]).ToString();
-        string stopLabel = recording ? Strings.StopRecordingHint : Strings.EmergencyStop;
-        int keyWidth = canvas.MeasureWidth(key, _fonts.Tiny) + S(12);
-        RECT keyRect = Rect(row.right - keyWidth, row.top + S(2), keyWidth, S(20));
-        canvas.FillRounded(keyRect, S(4), p.Muted);
-        canvas.StrokeRounded(keyRect, S(4), Math.Max(1, S(1)), p.Border);
-        canvas.Label(key, keyRect, _fonts.Tiny, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER);
-        int emergencyWidth = canvas.MeasureWidth(stopLabel, _fonts.Small);
-        RECT emergency = Rect(keyRect.left - S(8) - emergencyWidth, row.top, emergencyWidth, row.bottom - row.top);
-        canvas.Label(stopLabel, emergency, _fonts.Small, p.MutedForeground);
+        // Right: "Emergency stop [Esc]"; while recording, which sends nothing and leaves Esc to record, the record
+        // hotkey, or nothing when that is cleared (the Stop button is the way then).
+        KeyChord? stopKey = recording ? _bindings.Record : _bindings.Emergency;
+        RECT emergency = Rect(row.right, row.top, 0, row.bottom - row.top);
+        if (stopKey is not null)
+        {
+            string key = stopKey.ToString();
+            string stopLabel = recording ? Strings.StopRecordingHint : Strings.EmergencyStop;
+            int keyWidth = canvas.MeasureWidth(key, _fonts.Tiny) + S(12);
+            RECT keyRect = Rect(row.right - keyWidth, row.top + S(2), keyWidth, S(20));
+            canvas.FillRounded(keyRect, S(4), p.Muted);
+            canvas.StrokeRounded(keyRect, S(4), Math.Max(1, S(1)), p.Border);
+            canvas.Label(key, keyRect, _fonts.Tiny, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER);
+            int emergencyWidth = canvas.MeasureWidth(stopLabel, _fonts.Small);
+            emergency = Rect(keyRect.left - S(8) - emergencyWidth, row.top, emergencyWidth, row.bottom - row.top);
+            canvas.Label(stopLabel, emergency, _fonts.Small, p.MutedForeground);
+        }
 
         // Middle: "1.284 klik · 00:00:06".
         RECT progress = row;

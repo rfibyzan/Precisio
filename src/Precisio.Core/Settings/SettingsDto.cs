@@ -20,6 +20,20 @@ internal sealed class SettingsDto
     public AutoClickerDto? AutoClicker { get; set; }
 
     public MacroDto? Macro { get; set; }
+
+    public HotkeysDto? Hotkeys { get; set; }
+}
+
+/// <summary>Chords as "Ctrl+F6"; an empty string is a cleared hotkey, a missing one the default.</summary>
+internal sealed class HotkeysDto
+{
+    public string? StartStop { get; set; }
+
+    public string? Record { get; set; }
+
+    public string? Play { get; set; }
+
+    public string? Emergency { get; set; }
 }
 
 internal sealed class PositionDto

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Precisio.Core.Clicking;
+using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Settings;
@@ -37,6 +38,7 @@ public class SettingsFileTests
             RepeatCount = "7",
             DurationMinutes = "90",
         },
+        Hotkeys = new HotkeyBindings(KeyChord.Of(Keys.Ctrl, Keys.F6), KeyChord.Of(Keys.A), null, KeyChord.Of(Keys.Shift, Keys.Escape)),
     };
 
     [Fact]
@@ -56,6 +58,55 @@ public class SettingsFileTests
         defaults.MainWindow.Should().BeNull();
         defaults.AutoClicker.Should().BeEquivalentTo(new AutoClickerForm());
         defaults.Playback.Should().BeEquivalentTo(new MacroPlaybackForm());
+        defaults.Hotkeys.Should().Be(HotkeyBindings.Default);
+    }
+
+    [Fact]
+    public void Hotkeys_are_written_by_key_name_and_a_cleared_one_as_empty()
+    {
+        string json = SettingsFile.Write(Changed);
+
+        json.Should().Contain("\"startStop\": \"Ctrl+F6\"")
+            .And.Contain("\"record\": \"A\"")
+            .And.Contain("\"play\": \"\"")
+            .And.Contain("\"emergency\": \"Shift+Esc\"");
+    }
+
+    [Fact]
+    public void A_file_without_hotkeys_keeps_the_default_hotkeys()
+    {
+        SettingsFile.Read("""{ "theme": "dark" }""").Hotkeys.Should().Be(HotkeyBindings.Default);
+        SettingsFile.Read("""{ "hotkeys": { "play": "F10" } }""").Hotkeys
+            .Should().Be(HotkeyBindings.Default.With(HotkeyAction.Play, KeyChord.Of(new Key(0x79))));
+    }
+
+    [Fact]
+    public void A_hotkey_with_an_unknown_key_falls_back_for_that_hotkey_only()
+    {
+        AppSettings settings = SettingsFile.Read("""{ "hotkeys": { "startStop": "Ctrl+Banana", "record": "F10" } }""");
+
+        settings.Hotkeys.StartStop.Should().Be(KeyChord.Of(Keys.F6));
+        settings.Hotkeys.Record.Should().Be(KeyChord.Of(new Key(0x79)));
+    }
+
+    [Fact]
+    public void The_emergency_stop_cannot_be_cleared_from_the_file()
+    {
+        SettingsFile.Read("""{ "hotkeys": { "emergency": "" } }""").Hotkeys.Emergency.Should().Be(KeyChord.Of(Keys.Escape));
+    }
+
+    [Fact]
+    public void Hotkeys_that_clash_in_the_file_all_go_back_to_the_defaults()
+    {
+        SettingsFile.Read("""{ "hotkeys": { "startStop": "F10", "play": "F10" } }""").Hotkeys
+            .Should().Be(HotkeyBindings.Default);
+    }
+
+    [Fact]
+    public void A_hotkey_in_the_file_means_what_the_filter_fires_on()
+    {
+        SettingsFile.Read("""{ "hotkeys": { "record": "Ctrl+A+B" } }""").Hotkeys.Record
+            .Should().Be(KeyChord.Of(Keys.Ctrl, Keys.B));
     }
 
     [Fact]

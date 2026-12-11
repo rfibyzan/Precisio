@@ -59,6 +59,16 @@
   <data name="ErrorIntervalTooLong" xml:space="preserve"><value>Interval maksimal 24 jam.</value></data>
   <data name="ErrorJitterTooLarge" xml:space="preserve"><value>Variasi acak harus kurang dari setengah interval.</value></data>
   <data name="ErrorRepeatCountTooSmall" xml:space="preserve"><value>Jumlah ulangan minimal 1.</value></data>
+  <data name="SettingsHotkeys" xml:space="preserve"><value>Hotkey</value></data>
+  <data name="HotkeyStartStop" xml:space="preserve"><value>Mulai/berhenti auto clicker</value></data>
+  <data name="HotkeyRecord" xml:space="preserve"><value>Rekam macro</value></data>
+  <data name="HotkeyPlay" xml:space="preserve"><value>Putar macro</value></data>
+  <data name="HotkeyEmergency" xml:space="preserve"><value>Berhenti darurat</value></data>
+  <data name="HotkeyHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombol atau kombinasi baru. Klik di luar kolom untuk batal. Berhenti darurat boleh diganti, tapi tidak bisa dikosongkan.</value></data>
+  <data name="HotkeyPress" xml:space="preserve"><value>Tekan tombol…</value></data>
+  <data name="HotkeyNone" xml:space="preserve"><value>Tidak ada</value></data>
+  <data name="HotkeyConflict" xml:space="preserve"><value>Sudah dipakai untuk {0}.</value></data>
+  <data name="HotkeyBlocksTyping" xml:space="preserve"><value>{0} tidak bisa diketik atau dipakai di aplikasi lain selama Precisio terbuka.</value></data>
   <data name="HotkeyShared" xml:space="preserve"><value>{0} juga dipakai aplikasi lain. Aplikasi itu tidak menerimanya selama Precisio berjalan.</value></data>
   <data name="InjectionFailedTitle" xml:space="preserve"><value>Klik ditolak Windows</value></data>
   <data name="InjectionFailedBody" xml:space="preserve"><value>Jendela tujuan berjalan sebagai administrator, jadi Windows menolak klik dari Precisio. Jalankan Precisio sebagai administrator untuk mengklik jendela itu.</value></data>
@@ -68,7 +78,8 @@
   <data name="Recording" xml:space="preserve"><value>Rekaman</value></data>
   <data name="MacroUntitled" xml:space="preserve"><value>Tanpa judul</value></data>
   <data name="MacroNone" xml:space="preserve"><value>Belum ada macro</value></data>
-  <data name="MacroNoneHelp" xml:space="preserve"><value>Rekam dengan F8, buka file .precisio, atau susun langkahnya sendiri dengan Baru.</value></data>
+  <data name="MacroNoneHelp" xml:space="preserve"><value>Rekam dengan {0}, buka file .precisio, atau susun langkahnya sendiri dengan Baru.</value></data>
+  <data name="MacroNoneHelpNoHotkey" xml:space="preserve"><value>Rekam macro, buka file .precisio, atau susun langkahnya sendiri dengan Baru.</value></data>
   <data name="MacroMeta" xml:space="preserve"><value>{0} langkah · durasi {1}</value></data>
   <data name="MacroMetaForever" xml:space="preserve"><value>{0} langkah · berulang terus</value></data>
   <data name="MacroNew" xml:space="preserve"><value>Baru</value></data>
@@ -109,7 +120,8 @@
   <data name="EditorSummary" xml:space="preserve"><value>{0} langkah · total {1}</value></data>
   <data name="EditorSummaryForever" xml:space="preserve"><value>{0} langkah · terus</value></data>
   <data name="EditorEmptyTitle" xml:space="preserve"><value>Belum ada langkah</value></data>
-  <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro, atau Rekam di sini (F8) untuk mengisinya dari rekaman.</value></data>
+  <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro, atau Rekam di sini ({0}) untuk mengisinya dari rekaman.</value></data>
+  <data name="EditorEmptyHelpNoHotkey" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro, atau Rekam di sini untuk mengisinya dari rekaman.</value></data>
   <data name="EditorInspectorEmpty" xml:space="preserve"><value>Langkah yang dipilih tampil di sini.</value></data>
   <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} langkah dipilih</value></data>
   <data name="EditorSelectionEyebrow" xml:space="preserve"><value>PILIHAN</value></data>
@@ -171,7 +183,7 @@
   <data name="GroupSeparator" xml:space="preserve"><value>.</value></data>
   <data name="KeyCaptureListening" xml:space="preserve"><value>Menunggu tombol…</value></data>
   <data name="KeyCaptureLabel" xml:space="preserve"><value>Tombol atau kombinasi</value></data>
-  <data name="KeyCaptureHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombolnya. Hotkey Precisio (F6, F8, F9, Esc) tidak bisa direkam di sini; pilih dari daftar.</value></data>
+  <data name="KeyCaptureHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombolnya. Hotkey Precisio ({0}) tidak bisa direkam di sini; pilih dari daftar.</value></data>
   <data name="KeyCaptureList" xml:space="preserve"><value>Atau pilih dari daftar…</value></data>
   <data name="InspectorHold" xml:space="preserve"><value>Yang ditahan</value></data>
   <data name="InspectorHoldKeys" xml:space="preserve"><value>Tombol keyboard</value></data>

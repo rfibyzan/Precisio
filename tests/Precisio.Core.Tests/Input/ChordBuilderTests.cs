@@ -127,17 +127,30 @@ public class ChordBuilderTests
     }
 
     [Fact]
-    public void ListKeys_offers_the_keys_that_cannot_be_captured()
+    public void The_list_offers_the_keys_that_cannot_be_captured()
     {
-        string[] expected =
+        string[][] expected =
         [
-            "F6", "F8", "F9", "Esc", "Tab",
-            "Ctrl", "Shift", "Alt", "Win",
-            "LeftCtrl", "RightCtrl", "LeftShift", "RightShift", "LeftAlt", "RightAlt", "RightWin",
-            "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
-            "Pause", "PrintScreen", "Menu",
+            ["F6", "F8", "F9", "Esc", "Tab"],
+            ["Ctrl", "Shift", "Alt", "Win"],
+            ["LeftCtrl", "RightCtrl", "LeftShift", "RightShift", "LeftAlt", "RightAlt", "RightWin"],
+            ["F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24"],
+            ["Pause", "PrintScreen", "Menu"],
         ];
 
-        ChordBuilder.ListKeys.Select(k => k.Name).Should().Equal(expected);
+        IReadOnlyList<IReadOnlyList<Key>> groups = ChordBuilder.ListKeyGroups([Keys.F6, Keys.F8, Keys.F9, Keys.Escape]);
+
+        groups.Select(g => g.Select(k => k.Name).ToArray()).Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void The_first_group_follows_the_hotkeys_in_use()
+    {
+        // The hook takes the main key of each hotkey before the field sees it; F6 is free once it is not one.
+        Key f10 = new(0x79);
+        Key leftCtrl = new(0xA2);
+
+        ChordBuilder.ListKeyGroups([f10, Keys.F9, leftCtrl, Keys.Escape])[0].Select(k => k.Name)
+            .Should().Equal("F10", "F9", "Esc", "Tab");
     }
 }

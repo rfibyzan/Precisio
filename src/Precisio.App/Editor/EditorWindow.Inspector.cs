@@ -420,18 +420,26 @@ internal sealed unsafe partial class EditorWindow
     {
         var items = new List<string?>();
         var keys = new List<Key?>();
-        IReadOnlyList<Key> list = ChordBuilder.ListKeys;
-        for (int i = 0; i < list.Count; i++)
+        var hotkeyKeys = new List<Key>();
+        foreach (KeyChord hotkey in _host.Hotkeys.ToDictionary().Values)
         {
-            // Groups: Precisio's hotkeys and Tab, the modifiers, left and right modifiers, F13 to F24, the rest.
-            if (i is 5 or 9 or 16 or 28)
+            hotkeyKeys.Add(hotkey.Keys[^1]);
+        }
+
+        foreach (IReadOnlyList<Key> group in ChordBuilder.ListKeyGroups(hotkeyKeys))
+        {
+            // Groups: Precisio's hotkeys, Esc and Tab; the modifiers; left and right modifiers; F13 to F24; the rest.
+            if (items.Count > 0)
             {
                 items.Add(null);
                 keys.Add(null);
             }
 
-            items.Add(list[i].Name);
-            keys.Add(list[i]);
+            foreach (Key key in group)
+            {
+                items.Add(key.Name);
+                keys.Add(key);
+            }
         }
 
         bool[] isChecked = [.. keys.Select(k => k is { IsModifier: true } key && chord.Keys.Contains(key))];
@@ -647,7 +655,8 @@ internal sealed unsafe partial class EditorWindow
         int width = rect.right - rect.left;
         _panelTexts.Add(new PanelText(Strings.KeyCaptureLabel, Rect(rect.left, rect.top, width, S(16)), PanelTextStyle.Label));
         Place(_keyCapture.Hwnd, Rect(rect.left, rect.top + S(24), width, S(KeyFieldHeight)));
-        _panelTexts.Add(new PanelText(Strings.KeyCaptureHelp, Rect(rect.left, rect.top + S(76), width, S(32)), PanelTextStyle.HelpWrapped));
+        string hotkeys = string.Join(", ", _host.Hotkeys.ToDictionary().Values);
+        _panelTexts.Add(new PanelText(string.Format(CultureInfo.CurrentCulture, Strings.KeyCaptureHelp, hotkeys), Rect(rect.left, rect.top + S(76), width, S(32)), PanelTextStyle.HelpWrapped));
         Place(_keyList.Hwnd, Rect(rect.left, rect.top + S(116), width, S(FieldHeight)));
         visible.Add(_keyCapture.Hwnd);
         visible.Add(_keyList.Hwnd);

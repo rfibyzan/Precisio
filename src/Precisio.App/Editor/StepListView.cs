@@ -17,6 +17,9 @@ namespace Precisio.App.Editor;
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class StepListView : Window
 {
+    /// <summary>The help shown when the macro has no steps; it names the record hotkey, which can change.</summary>
+    public string EmptyHelp { get; set; } = "";
+
     public const string ClassName = "Precisio.StepList";
 
     private const int StepRowHeight = 48;
@@ -736,7 +739,7 @@ internal sealed unsafe class StepListView : Window
         RECT title = new() { left = S(8), top = S(52), right = width - S(8), bottom = S(52) + S(20) };
         canvas.Label(Strings.EditorEmptyTitle, title, _fonts.BodyStrong, p.Foreground, DRAW_TEXT_FORMAT.DT_CENTER);
         RECT help = new() { left = S(24), top = title.bottom + S(4), right = width - S(24), bottom = title.bottom + S(60) };
-        canvas.Text(Strings.EditorEmptyHelp, help, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_WORDBREAK);
+        canvas.Text(EmptyHelp, help, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_WORDBREAK);
     }
 
     /// <summary>A small chevron: pointing right for a folded block, down for an open one.</summary>

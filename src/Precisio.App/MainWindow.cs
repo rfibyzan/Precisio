@@ -34,7 +34,6 @@ internal sealed unsafe partial class MainWindow : Window
 
     /// <summary>Posted when the editor closes, so its rows are garbage by the time the GC runs.</summary>
     private const uint EditorGoneMessage = PInvoke.WM_APP + 4;
-    private const int ProbeHotkeyId = 1;
 
     /// <summary>Esc with each combination of Alt, Ctrl, Shift and Win (the MOD_* bits 1-8) takes the id first + bits.</summary>
     private const int EmergencyFallbackFirstId = 0x10;
@@ -85,6 +84,11 @@ internal sealed unsafe partial class MainWindow : Window
     private ClickerSession? _session;
     private ClickerSession? _lastSession;
     private HotkeyFilter _hotkeys = null!;
+    private HotkeyBindings _bindings = HotkeyBindings.Default;
+    private Message? _sharedHotkeyWarning;
+
+    /// <summary>The hotkey field capturing keys, read by the hook thread; zero when none is.</summary>
+    private nint _captureTarget;
     private KeyboardHook? _keyboardHook;
     private bool _alwaysOnTop;
     private bool _showFastIntervalWarning;
@@ -131,34 +135,10 @@ internal sealed unsafe partial class MainWindow : Window
         _positionMode = _settings.AutoClicker.PositionMode;
         _speed = _settings.Playback.Speed;
         _playbackMode = _settings.Playback.RepeatMode;
-        KeyChord startStop = HotkeyFilter.Defaults[HotkeyAction.StartStop];
-        KeyChord record = HotkeyFilter.Defaults[HotkeyAction.Record];
-        KeyChord play = HotkeyFilter.Defaults[HotkeyAction.Play];
-        _hotkeys = new HotkeyFilter(
-            new Dictionary<HotkeyAction, KeyChord>
-            {
-                [HotkeyAction.StartStop] = startStop,
-                [HotkeyAction.Record] = record,
-                [HotkeyAction.Play] = play,
-                [HotkeyAction.Emergency] = HotkeyFilter.Defaults[HotkeyAction.Emergency],
-            },
-            new AsyncKeyState());
+        _bindings = _settings.Hotkeys;
+        _hotkeys = new HotkeyFilter(_bindings.ToDictionary(), new AsyncKeyState());
         _keyboardHook = new KeyboardHook(OnKey);
-
-        // The hook wins over hotkeys other programs registered, so a clash only costs that program its hotkey.
-        // Registering and releasing at once is the only way to find out whether one has.
-        foreach (KeyChord chord in new[] { startStop, record, play })
-        {
-            if (PInvoke.RegisterHotKey(Handle, ProbeHotkeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, chord.Keys[^1].VirtualKey))
-            {
-                PInvoke.UnregisterHotKey(Handle, ProbeHotkeyId);
-            }
-            else
-            {
-                _message = new Message(string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
-                break;
-            }
-        }
+        WarnIfHotkeysShared();
 
         // Before the other controls: creation order is the Tab order.
         _titleBar = new TitleBar(Handle, TitleButtons.Settings | TitleButtons.Pin | TitleButtons.Minimize | TitleButtons.Close,
@@ -324,7 +304,7 @@ internal sealed unsafe partial class MainWindow : Window
         _pick = AddButton(ButtonKind.Outline, Strings.Pick);
 
         _start = AddButton(ButtonKind.Primary, Strings.Start);
-        _start.Hint = HotkeyFilter.Defaults[HotkeyAction.StartStop].ToString();
+        _start.Hint = _bindings.StartStop?.ToString();
         SyncChoiceButtons();
 
         _creatingPage = Page.Macro;
@@ -489,7 +469,12 @@ internal sealed unsafe partial class MainWindow : Window
     private bool OnKey(KeyboardEvent e)
     {
         HotkeyDecision decision = _hotkeys.Handle(e);
-        if (decision.Action is { } action)
+        if (decision.Captured)
+        {
+            PInvoke.PostMessage((HWND)Volatile.Read(ref _captureTarget), HotkeyField.CaptureKeyMessage,
+                e.Key.VirtualKey, e.IsDown ? 1 : 0);
+        }
+        else if (decision.Action is { } action)
         {
             PInvoke.PostMessage(Handle, HotkeyMessage, (nuint)action, 0);
         }
@@ -600,11 +585,16 @@ internal sealed unsafe partial class MainWindow : Window
         // swallowed never reaches it, so this only fires when the hook missed the press. RegisterHotKey matches the
         // modifiers exactly, counting keys a macro holds down, so take Esc with every combination of them, as the
         // hook does. Windows refuses some (Ctrl+Shift+Esc stays Task Manager's); the rest are enough.
-        uint esc = HotkeyFilter.Defaults[HotkeyAction.Emergency].Keys[^1].VirtualKey;
+        KeyChord emergency = _bindings.Emergency;
+        uint key = emergency.Keys[^1].VirtualKey;
+        uint required = HotkeyBindings.RegisterModifiers(emergency);
         for (int modifiers = 0; modifiers < EmergencyFallbackCount; modifiers++)
         {
-            PInvoke.RegisterHotKey(Handle, EmergencyFallbackFirstId + modifiers,
-                HOT_KEY_MODIFIERS.MOD_NOREPEAT | (HOT_KEY_MODIFIERS)modifiers, esc);
+            if ((modifiers & required) == required)
+            {
+                PInvoke.RegisterHotKey(Handle, EmergencyFallbackFirstId + modifiers,
+                    HOT_KEY_MODIFIERS.MOD_NOREPEAT | (HOT_KEY_MODIFIERS)modifiers, key);
+            }
         }
 
         PInvoke.SetTimer(Handle, StatusTimer, StatusRefreshMs, null);
@@ -795,15 +785,40 @@ internal sealed unsafe partial class MainWindow : Window
         // Like a dialog: this window waits, and hotkeys start nothing meanwhile (the emergency stop still works).
         _modalDepth++;
         PInvoke.EnableWindow(Handle, false);
-        SettingsWindow.Open(Handle, AppTheme.Choice, _alwaysOnTop, ApplySettings, () =>
+        var current = new SettingsChoice(AppTheme.Choice, _alwaysOnTop, _bindings);
+        SettingsWindow.Open(Handle, current, ApplySettings, SetCaptureTarget, () =>
         {
+            SetCaptureTarget(null);
             PInvoke.EnableWindow(Handle, true);
             _modalDepth--;
         });
     }
 
-    private void ApplySettings(ThemeChoice theme, bool alwaysOnTop)
+    /// <summary>Sends every physical key to <paramref name="field"/> while it chooses a hotkey; null ends that.</summary>
+    private void SetCaptureTarget(HWND? field)
     {
+        // The target is set before capturing starts, and capturing ends before it is cleared, so the hook never
+        // posts to nothing.
+        if (field is { } target)
+        {
+            Volatile.Write(ref _captureTarget, (nint)target);
+            _hotkeys.Capturing = true;
+        }
+        else
+        {
+            _hotkeys.Capturing = false;
+            Volatile.Write(ref _captureTarget, 0);
+        }
+    }
+
+    private void ApplySettings(SettingsChoice choice)
+    {
+        (ThemeChoice theme, bool alwaysOnTop, HotkeyBindings hotkeys) = choice;
+        if (hotkeys != _bindings)
+        {
+            ApplyHotkeys(hotkeys);
+        }
+
         if (theme != AppTheme.Choice)
         {
             AppTheme.Choice = theme;
@@ -825,6 +840,41 @@ internal sealed unsafe partial class MainWindow : Window
             Modal(() => PInvoke.MessageBox(Handle,
                 string.Format(CultureInfo.CurrentCulture, Strings.SettingsSaveFailed, SettingsStorage.FilePath, error.Message),
                 Strings.SettingsSaveFailedTitle, MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONWARNING));
+        }
+    }
+
+    private void ApplyHotkeys(HotkeyBindings hotkeys)
+    {
+        _bindings = hotkeys;
+        _hotkeys.SetBindings(hotkeys.ToDictionary());
+        _start.Hint = hotkeys.StartStop?.ToString();
+        _record.Hint = hotkeys.Record?.ToString();
+        _play.Hint = hotkeys.Play?.ToString();
+        if (_message is not null && _message == _sharedHotkeyWarning)
+        {
+            _message = null; // It named the old hotkeys.
+        }
+
+        WarnIfHotkeysShared();
+        EditorWindow.Current?.HotkeysChanged();
+        Layout(resizeWindow: true);
+        RedrawAll();
+    }
+
+    /// <summary>
+    /// The hook wins over hotkeys other programs registered, so a clash only costs that program its hotkey.
+    /// Registering and releasing at once is the only way to find out whether one has.
+    /// </summary>
+    private void WarnIfHotkeysShared()
+    {
+        foreach (KeyChord? chord in new[] { _bindings.StartStop, _bindings.Record, _bindings.Play })
+        {
+            if (chord is not null && HotkeyProbe.IsTakenElsewhere(Handle, chord))
+            {
+                _message = _sharedHotkeyWarning =
+                    new Message(string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
+                return;
+            }
         }
     }
 
@@ -852,6 +902,7 @@ internal sealed unsafe partial class MainWindow : Window
             MainWindow = position,
             AutoClicker = ReadForm(),
             Playback = ReadPlaybackForm(),
+            Hotkeys = _bindings,
         };
     }
 

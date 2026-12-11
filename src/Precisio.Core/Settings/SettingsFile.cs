@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Precisio.Core.Clicking;
+using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
 
@@ -27,6 +29,9 @@ public static class SettingsFile
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+
+        // Keep chords such as "Ctrl+F6" readable. Safe: the output is a local file, never HTML.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     });
 
     private static readonly (ThemeChoice Value, string Name)[] s_themes =
@@ -87,6 +92,13 @@ public static class SettingsFile
                 RepeatCount = Digits(p.RepeatCount),
                 DurationMinutes = Digits(p.DurationMinutes),
             },
+            Hotkeys = new HotkeysDto
+            {
+                StartStop = settings.Hotkeys.StartStop?.ToString() ?? "",
+                Record = settings.Hotkeys.Record?.ToString() ?? "",
+                Play = settings.Hotkeys.Play?.ToString() ?? "",
+                Emergency = settings.Hotkeys.Emergency.ToString(),
+            },
         };
 
         return JsonSerializer.Serialize(file, s_json.SettingsDto);
@@ -143,7 +155,43 @@ public static class SettingsFile
                 RepeatCount = Text(p.RepeatCount, 0, playbackDefaults.RepeatCount),
                 DurationMinutes = Text(p.DurationMinutes, 0, playbackDefaults.DurationMinutes),
             },
+            Hotkeys = ReadHotkeys(file.Hotkeys),
         };
+    }
+
+    /// <summary>
+    /// Each hotkey that is missing or names an unknown key keeps its default. Hotkeys that would fire on the same
+    /// keys all go back to the defaults: there is no telling which one the user meant.
+    /// </summary>
+    private static HotkeyBindings ReadHotkeys(HotkeysDto? file)
+    {
+        if (file is null)
+        {
+            return HotkeyBindings.Default;
+        }
+
+        HotkeyBindings defaults = HotkeyBindings.Default;
+        KeyChord? Chord(string? text, KeyChord? fallback, bool clearable)
+        {
+            if (text is null)
+            {
+                return fallback;
+            }
+
+            if (text.Length == 0)
+            {
+                return clearable ? null : fallback;
+            }
+
+            return KeyChord.TryParse(text, out KeyChord? chord) ? HotkeyBindings.ForHotkey(chord!) : fallback;
+        }
+
+        var bindings = new HotkeyBindings(
+            Chord(file.StartStop, defaults.StartStop, clearable: true),
+            Chord(file.Record, defaults.Record, clearable: true),
+            Chord(file.Play, defaults.Play, clearable: true),
+            Chord(file.Emergency, defaults.Emergency, clearable: false)!);
+        return bindings.Conflicts().Count == 0 ? bindings : defaults;
     }
 
     /// <summary>A field that holds digits only; anything else is not saved, and comes back as the default.</summary>

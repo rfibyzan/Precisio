@@ -70,9 +70,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _playMinutes = AddField(PlaybackField.DurationMinutes, Strings.PlaybackFor, _settings.Playback.DurationMinutes, Strings.SuffixMinutes, digitsOnly: true);
 
         _record = AddButton(ButtonKind.Outline, Strings.Record);
-        _record.Hint = HotkeyFilter.Defaults[HotkeyAction.Record].ToString();
+        _record.Hint = _bindings.Record?.ToString();
         _play = AddButton(ButtonKind.Primary, Strings.Play);
-        _play.Hint = HotkeyFilter.Defaults[HotkeyAction.Play].ToString();
+        _play.Hint = _bindings.Play?.ToString();
         SyncMacroChoices();
     }
 
@@ -411,6 +411,8 @@ internal sealed unsafe partial class MainWindow : IEditorHost
 
     MacroDocument IEditorHost.Document => _document;
 
+    HotkeyBindings IEditorHost.Hotkeys => _bindings;
+
     bool IEditorHost.Save(HWND owner) => SaveMacro(owner);
 
     void IEditorHost.DocumentChanged() => DocumentChanged();
@@ -582,7 +584,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         StepList steps = _document.Macro.Steps;
         if (steps.Count == 0)
         {
-            return Strings.MacroNoneHelp;
+            return _bindings.Record is { } record
+                ? string.Format(CultureInfo.CurrentCulture, Strings.MacroNoneHelp, record)
+                : Strings.MacroNoneHelpNoHotkey;
         }
 
         string count = GroupThousands(MacroSummary.CountSteps(steps));

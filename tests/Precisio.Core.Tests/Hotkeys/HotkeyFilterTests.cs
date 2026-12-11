@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
+using Precisio.Core.Tests.Fakes;
 
 namespace Precisio.Core.Tests.Hotkeys;
 
@@ -225,24 +226,5 @@ public class HotkeyFilterTests
             [HotkeyAction.Play] = KeyChord.Of(Keys.F9),
             [HotkeyAction.Emergency] = KeyChord.Of(Keys.Escape),
         });
-    }
-
-    private sealed class FakeKeyState : IKeyState
-    {
-        private readonly HashSet<ushort> _down = [];
-
-        public void Set(Key key, bool down)
-        {
-            if (down)
-            {
-                _down.Add(key.VirtualKey);
-            }
-            else
-            {
-                _down.Remove(key.VirtualKey);
-            }
-        }
-
-        public bool IsDown(Key key) => _down.Contains(key.VirtualKey);
     }
 }

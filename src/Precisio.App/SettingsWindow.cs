@@ -1,5 +1,8 @@
 using Precisio.App.Resources;
+using System.Globalization;
 using Precisio.App.Ui;
+using Precisio.Core.Hotkeys;
+using Precisio.Core.Input;
 using Precisio.Core.Settings;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -11,7 +14,7 @@ namespace Precisio.App;
 
 /// <summary>
 /// Pengaturan, after "Pengaturan (ID)" in docs/design/Precisio-UI.figcraft, with only the settings that work so far:
-/// theme and always on top. Nothing changes until Simpan. Its owner stays disabled while it is open.
+/// hotkeys, theme and always on top. Nothing changes until Simpan. Its owner stays disabled while it is open.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class SettingsWindow : Window
@@ -25,16 +28,21 @@ internal sealed unsafe class SettingsWindow : Window
     private const int ContentWidth = ClientWidth - 2 * Padding;
     private const int IdOk = 1;
     private const int IdCancel = 2;
+    private const int HotkeyFieldWidth = 160;
     private static bool s_registered;
 
     private static readonly ThemeChoice[] s_themes = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
 
     private readonly HWND _owner;
-    private readonly Action<ThemeChoice, bool> _onSave;
+    private readonly Action<SettingsChoice> _onSave;
+    private readonly Action<HWND?> _setCapture;
     private readonly Action _onClosing;
     private readonly bool _initialAlwaysOnTop;
     private readonly List<OwnerButton> _buttons = [];
-    private readonly List<(string Text, RECT Rect, bool Heading)> _texts = [];
+    private readonly List<(string Text, RECT Rect, TextStyle Style)> _texts = [];
+    private readonly Dictionary<HotkeyAction, HotkeyField> _hotkeyFields = [];
+    private readonly Dictionary<HotkeyAction, (string Text, FieldTone Tone)> _hotkeyMessages = [];
+    private HotkeyBindings _hotkeys;
     private OwnerButton[] _themeButtons = [];
     private OwnerButton _alwaysOnTop = null!;
     private OwnerButton _restore = null!;
@@ -47,25 +55,41 @@ internal sealed unsafe class SettingsWindow : Window
     private ThemeChoice _theme;
     private RECT _themeTrack;
     private RECT _separator;
+    private RECT _hotkeySeparator;
     private RECT _footerLine;
     private int _clientHeight;
     private bool _closing;
 
-    private SettingsWindow(HWND owner, ThemeChoice theme, bool alwaysOnTop, Action<ThemeChoice, bool> onSave, Action onClosing)
+    private SettingsWindow(HWND owner, SettingsChoice current, Action<SettingsChoice> onSave, Action<HWND?> setCapture,
+        Action onClosing)
     {
         _owner = owner;
-        _theme = theme;
+        _theme = current.Theme;
+        _initialAlwaysOnTop = current.AlwaysOnTop;
+        _hotkeys = current.Hotkeys;
         _onSave = onSave;
+        _setCapture = setCapture;
         _onClosing = onClosing;
-        _initialAlwaysOnTop = alwaysOnTop;
+    }
+
+    private enum TextStyle
+    {
+        Heading,
+        Body,
+        Label,
+        Help,
+        Error,
+        Warning,
     }
 
     /// <summary>The open window, for the message loop; <c>null</c> when none is open.</summary>
     public static SettingsWindow? Current { get; private set; }
 
     /// <param name="onSave">Simpan: apply and store the choices. The window closes afterwards.</param>
+    /// <param name="setCapture">Sends every key to a hotkey field while it captures; <c>null</c> ends that.</param>
     /// <param name="onClosing">Runs before the window goes, so the owner can enable itself and take the activation.</param>
-    public static void Open(HWND owner, ThemeChoice theme, bool alwaysOnTop, Action<ThemeChoice, bool> onSave, Action onClosing)
+    public static void Open(HWND owner, SettingsChoice current, Action<SettingsChoice> onSave, Action<HWND?> setCapture,
+        Action onClosing)
     {
         if (Current is { } open)
         {
@@ -79,13 +103,13 @@ internal sealed unsafe class SettingsWindow : Window
             s_registered = true;
         }
 
-        var window = new SettingsWindow(owner, theme, alwaysOnTop, onSave, onClosing);
+        var window = new SettingsWindow(owner, current, onSave, setCapture, onClosing);
         window.Create(ClassName, Strings.TitleSettings, Style, default,
             PInvoke.CW_USEDEFAULT, PInvoke.CW_USEDEFAULT, 0, 0, owner);
         Current = window;
         window.Initialize();
         PInvoke.ShowWindow(window.Handle, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
-        PInvoke.SetFocus(window.ThemeButton(window._theme).Hwnd);
+        PInvoke.SetFocus(window._hotkeyFields[HotkeyAction.StartStop].Hwnd);
     }
 
     private void Initialize()
@@ -100,6 +124,14 @@ internal sealed unsafe class SettingsWindow : Window
             Title = Strings.TitleSettings,
         };
         _titleBar.ApplyFrame();
+        foreach (HotkeyAction action in HotkeyBindings.Actions)
+        {
+            HotkeyAction bound = action;
+            _hotkeyFields[action] = HotkeyField.Create(Handle, 80 + (int)action, HotkeyName(action), _hotkeys[action],
+                clearable: action != HotkeyAction.Emergency, chord => OnHotkeyChanged(bound, chord), _setCapture,
+                _palette, _fonts, _dpi, WINDOW_STYLE.WS_GROUP);
+        }
+
         _themeButtons =
         [
             AddButton(ButtonKind.Segment, Strings.ThemeSystem, WINDOW_STYLE.WS_GROUP),
@@ -112,10 +144,69 @@ internal sealed unsafe class SettingsWindow : Window
         _cancel = AddButton(ButtonKind.Outline, Strings.Cancel, WINDOW_STYLE.WS_TABSTOP);
         _save = AddButton(ButtonKind.Primary, Strings.SettingsSave, WINDOW_STYLE.WS_TABSTOP);
         SyncTheme();
+        CheckHotkeys();
 
         Layout();
         CenterOnOwner();
     }
+
+    private static string HotkeyName(HotkeyAction action) => action switch
+    {
+        HotkeyAction.StartStop => Strings.HotkeyStartStop,
+        HotkeyAction.Record => Strings.HotkeyRecord,
+        HotkeyAction.Play => Strings.HotkeyPlay,
+        _ => Strings.HotkeyEmergency,
+    };
+
+    private void OnHotkeyChanged(HotkeyAction action, KeyChord? chord)
+    {
+        _hotkeys = _hotkeys.With(action, chord);
+        CheckHotkeys();
+        Layout();
+        RedrawAll();
+    }
+
+    /// <summary>
+    /// A clash with another Precisio hotkey is an error and blocks Simpan. A key people type with, or one another
+    /// program registered, only gets a warning: Precisio takes it from them while it runs.
+    /// </summary>
+    private void CheckHotkeys()
+    {
+        _hotkeyMessages.Clear();
+        foreach (HotkeyAction action in HotkeyBindings.Actions)
+        {
+            if (_hotkeys[action] is not { } chord)
+            {
+                continue;
+            }
+
+            if (_hotkeys.ConflictsOf(action) is [var other, ..])
+            {
+                _hotkeyMessages[action] = (Format(Strings.HotkeyConflict, HotkeyName(other)), FieldTone.Error);
+            }
+            else if (action != HotkeyAction.Emergency && HotkeyBindings.BlocksTyping(chord))
+            {
+                // The emergency stop is armed only while something runs, so it never gets in the way of typing.
+                _hotkeyMessages[action] = (Format(Strings.HotkeyBlocksTyping, chord), FieldTone.Warning);
+            }
+            else if (HotkeyProbe.IsTakenElsewhere(Handle, chord))
+            {
+                _hotkeyMessages[action] = (Format(Strings.HotkeyShared, chord), FieldTone.Warning);
+            }
+        }
+
+        foreach ((HotkeyAction action, HotkeyField field) in _hotkeyFields)
+        {
+            field.Tone = _hotkeyMessages.TryGetValue(action, out var message) ? message.Tone : FieldTone.Normal;
+        }
+
+        if (_save is not null)
+        {
+            PInvoke.EnableWindow(_save.Hwnd, _hotkeys.Conflicts().Count == 0);
+        }
+    }
+
+    private static string Format(string format, object value) => string.Format(CultureInfo.CurrentCulture, format, value);
 
     /// <summary>
     /// The theme buttons notify when they get the focus (<c>BS_NOTIFY</c>), so the arrow keys choose as they move,
@@ -145,6 +236,15 @@ internal sealed unsafe class SettingsWindow : Window
 
         switch (message)
         {
+            case PInvoke.WM_LBUTTONDOWN or PInvoke.WM_NCLBUTTONDOWN:
+                // A click outside the field cancels its capture, also where the click moves no focus.
+                foreach (HotkeyField field in _hotkeyFields.Values)
+                {
+                    field.CancelCapture();
+                }
+
+                break;
+
             case PInvoke.WM_ERASEBKGND:
                 return (LRESULT)1;
 
@@ -175,6 +275,11 @@ internal sealed unsafe class SettingsWindow : Window
             case PInvoke.WM_SETTINGCHANGE when WindowTheme.IsColorSchemeChange(lParam):
                 _palette = AppTheme.Palette;
                 WindowTheme.ApplyTitleBar(Handle, _palette);
+                foreach (HotkeyField field in _hotkeyFields.Values)
+                {
+                    field.SetTheme(_palette, _fonts, _dpi);
+                }
+
                 RedrawAll();
                 return default;
 
@@ -247,8 +352,16 @@ internal sealed unsafe class SettingsWindow : Window
         {
             _theme = AppSettings.Default.Theme;
             _alwaysOnTop.Checked = AppSettings.Default.AlwaysOnTop;
+            _hotkeys = AppSettings.Default.Hotkeys;
+            foreach ((HotkeyAction action, HotkeyField field) in _hotkeyFields)
+            {
+                field.Chord = _hotkeys[action];
+            }
+
             SyncTheme();
-            PInvoke.InvalidateRect(_alwaysOnTop.Hwnd, (RECT*)null, false);
+            CheckHotkeys();
+            Layout();
+            RedrawAll();
         }
         else if (button == _cancel)
         {
@@ -262,10 +375,14 @@ internal sealed unsafe class SettingsWindow : Window
 
     private void Save()
     {
-        ThemeChoice theme = _theme;
-        bool alwaysOnTop = _alwaysOnTop.Checked;
+        if (_hotkeys.Conflicts().Count > 0)
+        {
+            return; // Enter in a field while Simpan is disabled.
+        }
+
+        var choice = new SettingsChoice(_theme, _alwaysOnTop.Checked, _hotkeys);
         Close();
-        _onSave(theme, alwaysOnTop);
+        _onSave(choice);
     }
 
     /// <summary>Closes the window as Batal does.</summary>
@@ -329,10 +446,36 @@ internal sealed unsafe class SettingsWindow : Window
         _titleBar!.Layout(S(ClientWidth), _dpi);
         int y = _titleBar.Bottom(_dpi) + S(16);
 
+        // Hotkey
+        _texts.Add((Strings.SettingsHotkeys, Rect(left, y, width, S(20)), TextStyle.Heading));
+        y += S(20) + S(10);
+        int fieldWidth = S(HotkeyFieldWidth);
+        foreach (HotkeyAction action in HotkeyBindings.Actions)
+        {
+            _texts.Add((HotkeyName(action), Rect(left, y + S(8), width - fieldWidth - S(12), S(20)), TextStyle.Body));
+            Place(_hotkeyFields[action].Hwnd, Rect(left + width - fieldWidth, y, fieldWidth, S(36)));
+            y += S(36);
+            if (_hotkeyMessages.TryGetValue(action, out var message))
+            {
+                int height = measure.MeasureHeight(message.Text, _fonts.Small, width);
+                _texts.Add((message.Text, Rect(left, y + S(6), width, height),
+                    message.Tone == FieldTone.Error ? TextStyle.Error : TextStyle.Warning));
+                y += S(6) + height;
+            }
+
+            y += S(10);
+        }
+
+        int helpHeight = measure.MeasureHeight(Strings.HotkeyHelp, _fonts.Small, width);
+        _texts.Add((Strings.HotkeyHelp, Rect(left, y, width, helpHeight), TextStyle.Help));
+        y += helpHeight + S(20);
+        _hotkeySeparator = Rect(left, y, width, Math.Max(1, S(1)));
+        y += S(1) + S(20);
+
         // Tampilan
-        _texts.Add((Strings.SettingsAppearance, Rect(left, y, width, S(20)), true));
+        _texts.Add((Strings.SettingsAppearance, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
-        _texts.Add((Strings.SettingsTheme, Rect(left, y, width, S(16)), false));
+        _texts.Add((Strings.SettingsTheme, Rect(left, y, width, S(16)), TextStyle.Label));
         y += S(16) + S(6);
         _themeTrack = Rect(left, y, width, S(36));
         int segment = (width - S(6)) / _themeButtons.Length;
@@ -346,7 +489,7 @@ internal sealed unsafe class SettingsWindow : Window
         y += S(1) + S(20);
 
         // Umum
-        _texts.Add((Strings.SettingsGeneral, Rect(left, y, width, S(20)), true));
+        _texts.Add((Strings.SettingsGeneral, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
         int checkboxWidth = S(24) + measure.MeasureWidth(_alwaysOnTop.Text, _fonts.Body) + S(4);
         Place(_alwaysOnTop.Hwnd, Rect(left, y - S(2), checkboxWidth, S(24)));
@@ -399,8 +542,14 @@ internal sealed unsafe class SettingsWindow : Window
     private void OnDpiChanged(uint dpi, RECT* suggested)
     {
         _dpi = dpi;
-        _fonts.Dispose();
+        Fonts old = _fonts;
         _fonts = new Fonts(dpi);
+        foreach (HotkeyField field in _hotkeyFields.Values)
+        {
+            field.SetTheme(_palette, _fonts, _dpi);
+        }
+
+        old.Dispose();
         PInvoke.SetWindowPos(Handle, default, suggested->left, suggested->top, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         Layout();
@@ -423,12 +572,20 @@ internal sealed unsafe class SettingsWindow : Window
             canvas.Fill(client, p.Background);
             _titleBar!.Paint(ref canvas, width, p, _fonts, _dpi);
             canvas.FillRounded(_themeTrack, S(8), p.Muted);
-            foreach ((string text, RECT rect, bool heading) in _texts)
+            foreach ((string text, RECT rect, TextStyle style) in _texts)
             {
-                canvas.Label(text, rect, heading ? _fonts.BodyStrong : _fonts.Small,
-                    heading ? p.Foreground : p.MutedForeground);
+                (HFONT font, Rgb color) = style switch
+                {
+                    TextStyle.Heading => (_fonts.BodyStrong, p.Foreground),
+                    TextStyle.Body => (_fonts.Body, p.Foreground),
+                    TextStyle.Error => (_fonts.Small, p.DestructiveText),
+                    TextStyle.Warning => (_fonts.Small, p.Warning),
+                    _ => (_fonts.Small, p.MutedForeground),
+                };
+                canvas.Text(text, rect, font, color, DRAW_TEXT_FORMAT.DT_WORDBREAK | DRAW_TEXT_FORMAT.DT_NOPREFIX);
             }
 
+            canvas.Fill(_hotkeySeparator, p.Border);
             canvas.Fill(_separator, p.Border);
             canvas.Fill(_footerLine, p.Border);
         }
@@ -451,6 +608,11 @@ internal sealed unsafe class SettingsWindow : Window
         foreach (OwnerButton button in _buttons)
         {
             PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
+        }
+
+        foreach (HotkeyField field in _hotkeyFields.Values)
+        {
+            PInvoke.InvalidateRect(field.Hwnd, (RECT*)null, false);
         }
     }
 

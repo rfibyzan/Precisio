@@ -1,3 +1,4 @@
+using Precisio.Core.Hotkeys;
 using Precisio.Core.Macros;
 using Windows.Win32.Foundation;
 
@@ -7,6 +8,9 @@ namespace Precisio.App.Editor;
 internal interface IEditorHost
 {
     MacroDocument Document { get; }
+
+    /// <summary>Precisio's hotkeys as set now, for the button hints and the key list.</summary>
+    HotkeyBindings Hotkeys { get; }
 
     /// <summary>Saves like the Macro tab's Simpan, with dialogs owned by <paramref name="owner"/>.</summary>
     /// <returns><c>false</c> if the user cancelled or the save failed.</returns>
