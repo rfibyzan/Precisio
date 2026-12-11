@@ -153,6 +153,37 @@ public sealed class MacroEditor
         return Move(selected, target);
     }
 
+    /// <summary>
+    /// Puts <paramref name="step"/> in place of the selected step as one undo entry. A block keeps its steps:
+    /// pass <c>block with { … }</c>, since a block's contents change through the list, not the settings panel.
+    /// </summary>
+    /// <returns><c>false</c> if nothing or a block end is selected, or the step is the same as before.</returns>
+    /// <exception cref="ArgumentException">The step turns a block into an action or back, or changes a block's steps.</exception>
+    public bool Replace(MacroStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (_selection is not { IsBlockEnd: false } selected)
+        {
+            return false;
+        }
+
+        MacroStep old = StepTree.Get(Steps, selected.Path);
+        bool sameShape = (old, step) switch
+        {
+            (BlockStep a, BlockStep b) => a.Steps.Equals(b.Steps),
+            (BlockStep, _) or (_, BlockStep) => false,
+            _ => true,
+        };
+
+        if (!sameShape)
+        {
+            throw new ArgumentException("A step can only be replaced by an action, or by a block with the same steps.", nameof(step));
+        }
+
+        return !old.Equals(step)
+            && Do([new Op(false, selected.Path, old), new Op(true, selected.Path, step)], selected);
+    }
+
     public bool Undo()
     {
         if (_undo.Last is not { } last)

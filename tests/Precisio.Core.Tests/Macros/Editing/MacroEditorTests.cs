@@ -419,4 +419,122 @@ public class MacroEditorTests
         editor.CanUndo.Should().BeFalse();
         editor.Undo().Should().BeFalse();
     }
+
+    [Fact]
+    public void Replace_changes_the_selected_step()
+    {
+        var editor = new MacroEditor(StepList.Of(Wait(1000), Click(MouseButton.Left, 1, null)));
+
+        editor.Replace(Wait(2000)).Should().BeTrue();
+
+        editor.Steps[0].Should().Be(Wait(2000));
+        editor.Selected.Should().Be(0);
+        editor.CanUndo.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Replace_is_one_undo_step()
+    {
+        var editor = new MacroEditor(StepList.Of(Wait(1000), Click(MouseButton.Left, 1, null)));
+        editor.Replace(Wait(2000));
+
+        editor.Undo().Should().BeTrue();
+        editor.Steps[0].Should().Be(Wait(1000));
+        editor.Selected.Should().Be(0);
+        editor.CanUndo.Should().BeFalse();
+
+        editor.Redo().Should().BeTrue();
+        editor.Steps[0].Should().Be(Wait(2000));
+    }
+
+    [Fact]
+    public void Replace_with_the_same_step_leaves_no_history()
+    {
+        var editor = new MacroEditor(StepList.Of(Wait(1000)));
+
+        editor.Replace(Wait(1000)).Should().BeFalse();
+
+        editor.CanUndo.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Replace_of_a_block_header_keeps_its_children()
+    {
+        var repeat = Repeat(5, Wait(1), Click(MouseButton.Left, 1, null));
+        var editor = new MacroEditor(StepList.Of(repeat));
+
+        editor.Replace(new RepeatStep(3, repeat.Steps)).Should().BeTrue();
+
+        ((RepeatStep)editor.Steps[0]).Count.Should().Be(3);
+        ((RepeatStep)editor.Steps[0]).Steps.Should().Equal(repeat.Steps);
+        editor.Rows.Should().HaveCount(4);
+        editor.Undo();
+        ((RepeatStep)editor.Steps[0]).Count.Should().Be(5);
+    }
+
+    [Fact]
+    public void Replace_of_a_block_with_other_children_throws()
+    {
+        var editor = new MacroEditor(StepList.Of(Repeat(5, Wait(1))));
+
+        editor.Invoking(e => e.Replace(new RepeatStep(5, StepList.Empty))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Replace_of_a_block_with_an_action_throws()
+    {
+        var editor = new MacroEditor(StepList.Of(Repeat(5, Wait(1))));
+
+        editor.Invoking(e => e.Replace(Wait(1))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Replace_of_an_action_with_a_block_throws()
+    {
+        var editor = new MacroEditor(StepList.Of(Wait(1)));
+
+        editor.Invoking(e => e.Replace(Repeat(2))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Replace_on_a_block_end_is_refused()
+    {
+        var editor = EditorAt(Sample(), "1", end: true);
+
+        editor.Replace(Repeat(3, Press(Keys.F), Wait(2))).Should().BeFalse();
+
+        editor.Steps.Should().Equal(Sample());
+        editor.CanUndo.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Undo_of_a_nested_replace_selects_that_step_again()
+    {
+        var editor = EditorAt(Sample(), "1.1");
+        editor.Replace(Wait(5));
+        editor.Select(Row(editor, "2"));
+
+        editor.Undo();
+
+        Selection(editor).Should().Be(("1.1", false));
+        ((RepeatStep)editor.Steps[1]).Steps[1].Should().Be(Wait(2));
+    }
+
+    [Fact]
+    public void Replace_clears_redo()
+    {
+        var editor = new MacroEditor(StepList.Of(Wait(1)));
+        editor.Add(Wait(2));
+        editor.Undo();
+
+        editor.Replace(Wait(3));
+
+        editor.CanRedo.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Replace_with_nothing_selected_is_refused()
+    {
+        new MacroEditor(StepList.Empty).Replace(Wait(1)).Should().BeFalse();
+    }
 }

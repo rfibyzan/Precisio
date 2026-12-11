@@ -36,4 +36,50 @@ public class EditorShortcutsTests
     {
         EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, shift, alt)).Should().BeNull();
     }
+
+    [Theory]
+    [InlineData(Delete, false, false)]
+    [InlineData(Insert, false, false)]
+    [InlineData(0x5A, true, false)] // Ctrl+Z
+    [InlineData(0x59, true, false)] // Ctrl+Y
+    [InlineData(Up, false, true)] // Alt+Up
+    [InlineData(Down, false, true)] // Alt+Down
+    public void Text_field_leaves_editing_keys_to_the_field(ushort key, bool ctrl, bool alt)
+    {
+        EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, false, alt), ShortcutFocus.TextField).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(0x53, EditorCommand.Save)] // Ctrl+S
+    [InlineData(0x44, EditorCommand.Duplicate)] // Ctrl+D
+    public void Text_field_keeps_save_and_duplicate(ushort key, EditorCommand command)
+    {
+        EditorShortcuts.Find(new Key(key), new ShortcutModifiers(true, false, false), ShortcutFocus.TextField).Should().Be(command);
+    }
+
+    [Theory]
+    [MemberData(nameof(SpecShortcuts))]
+    public void Key_capture_takes_every_key(ushort key, bool ctrl, bool shift, bool alt, EditorCommand _)
+    {
+        EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, shift, alt), ShortcutFocus.KeyCapture).Should().BeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(SpecShortcuts))]
+    public void Other_focus_is_unchanged(ushort key, bool ctrl, bool shift, bool alt, EditorCommand command)
+    {
+        EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, shift, alt), ShortcutFocus.Other).Should().Be(command);
+    }
+
+    public static TheoryData<ushort, bool, bool, bool, EditorCommand> SpecShortcuts => new()
+    {
+        { Insert, false, false, false, EditorCommand.AddStep },
+        { Delete, false, false, false, EditorCommand.Delete },
+        { 0x44, true, false, false, EditorCommand.Duplicate },
+        { Up, false, false, true, EditorCommand.MoveUp },
+        { Down, false, false, true, EditorCommand.MoveDown },
+        { 0x5A, true, false, false, EditorCommand.Undo },
+        { 0x59, true, false, false, EditorCommand.Redo },
+        { 0x53, true, false, false, EditorCommand.Save },
+    };
 }

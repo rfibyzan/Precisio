@@ -17,9 +17,35 @@ public enum EditorCommand
 /// <summary>Which modifier keys are down with a key press.</summary>
 public readonly record struct ShortcutModifiers(bool Ctrl, bool Shift, bool Alt);
 
+/// <summary>What kind of control has the keyboard focus when a key is pressed.</summary>
+public enum ShortcutFocus
+{
+    /// <summary>The step list, a button, or a choice.</summary>
+    Other,
+
+    /// <summary>A text field: editing keys belong to the field.</summary>
+    TextField,
+
+    /// <summary>The key capture field: every key is captured.</summary>
+    KeyCapture,
+}
+
 /// <summary>The editor's keyboard shortcuts, from the spec's "Pintasan editor".</summary>
 public static class EditorShortcuts
 {
+    /// <summary>
+    /// Like <see cref="Find(Key, ShortcutModifiers)"/>, except that a text field keeps every shortcut but Save and
+    /// Duplicate for itself, and the key capture field keeps them all.
+    /// </summary>
+    public static EditorCommand? Find(Key key, ShortcutModifiers modifiers, ShortcutFocus focus) => focus switch
+    {
+        ShortcutFocus.KeyCapture => null,
+        ShortcutFocus.TextField => Find(key, modifiers) is EditorCommand.Save or EditorCommand.Duplicate
+            ? Find(key, modifiers)
+            : null,
+        _ => Find(key, modifiers),
+    };
+
     private static readonly ShortcutModifiers None = new(false, false, false);
     private static readonly ShortcutModifiers Ctrl = new(true, false, false);
     private static readonly ShortcutModifiers Alt = new(false, false, true);
