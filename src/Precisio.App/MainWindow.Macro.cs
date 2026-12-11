@@ -197,6 +197,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _macroSession = MacroSession.Start(_document.Macro, options,
             () => PInvoke.PostMessage(Handle, MacroFinishedMessage, 0, 0));
         BeginRun(_play);
+        EditorWindow.Current?.PlaybackChanged();
     }
 
     private void OnMacroFinished()
@@ -209,6 +210,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _macroSession = null;
         _lastMacroSession = session;
         EndRun(_play, Strings.Play);
+        EditorWindow.Current?.PlaybackChanged();
 
         if (session.Failure is InputInjectionFailedException)
         {
@@ -310,6 +312,20 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     void IEditorHost.DocumentChanged() => DocumentChanged();
 
     T IEditorHost.Modal<T>(Func<T> show) => Modal(show);
+
+    void IEditorHost.TogglePlay()
+    {
+        // The same guard as F9: one run at a time, and none behind an open dialog or menu.
+        if (_session is null && _modalDepth == 0)
+        {
+            PlayOrStop();
+        }
+    }
+
+    bool IEditorHost.IsPlaying => _macroSession is not null;
+
+    PlaybackPosition? IEditorHost.PlaybackPosition =>
+        _macroSession is { } session && ReferenceEquals(session.Macro, _document.Macro) ? session.Position : null;
 
     void IEditorHost.EditorClosed()
     {

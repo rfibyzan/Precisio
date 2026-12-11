@@ -37,6 +37,10 @@ internal sealed unsafe class StepListView : Window
     /// <summary>Top of each row in physical pixels, plus the total height at the end.</summary>
     private int[] _tops = [0];
     private int _scroll;
+
+    /// <summary>The row of the step playing now (or of the folded block that holds it), or -1.</summary>
+    private int _playing = -1;
+    private StepPath? _playingPath;
     private int _numberWidth;
 
     private StepListView(MacroEditor editor, Action selectionChanged, Action<int, int> openMenu, Palette palette, Fonts fonts, uint dpi)
@@ -67,10 +71,54 @@ internal sealed unsafe class StepListView : Window
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
+    /// <summary>Marks the row of the step that is playing, and keeps it in view; <c>null</c> clears the mark.</summary>
+    public void SetPlaying(StepPath? path)
+    {
+        _playingPath = path;
+        int row = PlayingRow();
+        if (row == _playing)
+        {
+            return;
+        }
+
+        _playing = row;
+        if (row >= 0)
+        {
+            EnsureVisible(row);
+        }
+
+        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+    }
+
+    /// <summary>The row of <see cref="_playingPath"/>, or of the nearest block around it that has a row.</summary>
+    private int PlayingRow()
+    {
+        if (_playingPath is not { } path)
+        {
+            return -1;
+        }
+
+        IReadOnlyList<StepRow> rows = _editor.Rows;
+        for (int length = path.Indices.Length; length >= 1; length--)
+        {
+            StepPath prefix = new(path.Indices[..length]);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (!rows[i].IsBlockEnd && rows[i].Path == prefix)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>After any edit or resize: rebuild the offsets, keep the selection in view and repaint.</summary>
     public void Refresh()
     {
         MeasureRows();
+        _playing = PlayingRow();
         UpdateScrollbar();
         EnsureVisible(_editor.Selected);
         UpdateAccessibleName();
@@ -290,6 +338,7 @@ internal sealed unsafe class StepListView : Window
 
         _editor.SetFolded(!_editor.Rows[_editor.Selected].IsFolded);
         MeasureRows();
+        _playing = PlayingRow();
         UpdateScrollbar();
         SelectionMoved();
     }
@@ -524,7 +573,7 @@ internal sealed unsafe class StepListView : Window
                     {
                         bool selected = i == _editor.Selected
                             || (several && i >= _editor.SelectionStart && i <= _editor.SelectionEnd);
-                        PaintRow(ref canvas, rows[i], selected, focused && i == _editor.Selected, _tops[i] - _scroll, width);
+                        PaintRow(ref canvas, rows[i], selected, focused && i == _editor.Selected, i == _playing, _tops[i] - _scroll, width);
                     }
                 }
             }
@@ -573,7 +622,7 @@ internal sealed unsafe class StepListView : Window
         }
     }
 
-    private void PaintRow(ref Canvas canvas, StepRow row, bool selected, bool focused, int top, int width)
+    private void PaintRow(ref Canvas canvas, StepRow row, bool selected, bool focused, bool playing, int top, int width)
     {
         Palette p = _palette;
         int height = S(row.IsBlockEnd ? EndRowHeight : StepRowHeight);
@@ -656,6 +705,13 @@ internal sealed unsafe class StepListView : Window
         if (focused)
         {
             canvas.StrokeRounded(box, S(8), S(2), p.Ring);
+        }
+
+        if (playing)
+        {
+            // A bar at the left edge: the step running now, readable over a selected row too.
+            RECT bar = new() { left = 0, top = top + S(6), right = S(4), bottom = top + height - S(6) };
+            canvas.FillRounded(bar, S(2), p.Primary);
         }
     }
 }

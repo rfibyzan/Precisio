@@ -19,4 +19,16 @@ internal interface IEditorHost
     T Modal<T>(Func<T> show);
 
     void EditorClosed();
+
+    /// <summary>Starts the macro as the Macro tab's Putar does, with its speed and repeat, or stops it.</summary>
+    void TogglePlay();
+
+    /// <summary>Whether the macro is playing.</summary>
+    bool IsPlaying { get; }
+
+    /// <summary>
+    /// The step playing in the document's macro; <c>null</c> when idle, or when the macro changed since it started,
+    /// so the path would point at the wrong step.
+    /// </summary>
+    PlaybackPosition? PlaybackPosition { get; }
 }

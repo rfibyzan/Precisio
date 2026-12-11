@@ -56,6 +56,8 @@ internal sealed unsafe partial class EditorWindow
             Place(_add.Hwnd, Rect(S(16), buttonTop, addWidth, S(ButtonHeight)));
             int saveWidth = ButtonPainter.Width(ref measure, _save, _fonts, _dpi);
             Place(_save.Hwnd, Rect(width - S(16) - saveWidth, buttonTop, saveWidth, S(ButtonHeight)));
+            int testWidth = ButtonPainter.Width(ref measure, _testPlay, _fonts, _dpi);
+            Place(_testPlay.Hwnd, Rect(width - S(16) - saveWidth - S(8) - testWidth, buttonTop, testWidth, S(ButtonHeight)));
             _toolbarLine = Rect(0, top + S(ToolbarHeight), width, Math.Max(1, S(1)));
 
             int paneTop = _toolbarLine.bottom;

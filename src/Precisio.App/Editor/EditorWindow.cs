@@ -1,6 +1,7 @@
 using System.Globalization;
 using Precisio.App.Resources;
 using Precisio.App.Ui;
+using Precisio.Core.Hotkeys;
 using Precisio.Core.Macros.Editing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -31,6 +32,7 @@ internal sealed unsafe partial class EditorWindow : Window
     private OwnerButton _duplicate = null!;
     private OwnerButton _delete = null!;
     private OwnerButton _save = null!;
+    private OwnerButton _testPlay = null!;
     private Palette _palette = Palette.FromSystem();
     private Fonts _fonts = null!;
     private uint _dpi;
@@ -102,11 +104,16 @@ internal sealed unsafe partial class EditorWindow : Window
         _duplicate = AddButton(ButtonKind.Outline, Strings.EditorDuplicate, "Ctrl+D");
         _delete = AddButton(ButtonKind.Ghost, Strings.EditorDelete, "Del");
         _delete.Danger = true;
+        _testPlay = AddButton(ButtonKind.Outline, Strings.EditorTestPlay, HotkeyFilter.Defaults[HotkeyAction.Play].ToString());
         _save = AddButton(ButtonKind.Secondary, Strings.MacroSave, "Ctrl+S");
 
         UpdateTitle();
         LoadForm();
         Layout();
+        if (_host.IsPlaying)
+        {
+            PlaybackChanged();
+        }
     }
 
     private OwnerButton AddButton(ButtonKind kind, string text, string? hint)
@@ -184,6 +191,10 @@ internal sealed unsafe partial class EditorWindow : Window
                 Close();
                 return default;
 
+            case PInvoke.WM_TIMER when wParam.Value == PlaybackTimer:
+                _list.SetPlaying(_host.PlaybackPosition?.Path);
+                return default;
+
             case PInvoke.WM_TIMER when wParam.Value == CollectTimer:
                 PInvoke.KillTimer(Handle, CollectTimer);
                 ReturnMemory();
@@ -191,6 +202,7 @@ internal sealed unsafe partial class EditorWindow : Window
 
             case PInvoke.WM_DESTROY:
                 PInvoke.KillTimer(Handle, CollectTimer);
+                PInvoke.KillTimer(Handle, PlaybackTimer);
                 Current = null;
                 _host.EditorClosed();
                 return default;

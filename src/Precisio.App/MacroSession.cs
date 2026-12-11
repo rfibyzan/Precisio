@@ -17,6 +17,7 @@ internal sealed class MacroSession
 
     private MacroSession(Macro macro, PlaybackOptions options, HighResolutionClock clock, Action finished)
     {
+        Macro = macro;
         _player = new MacroPlayer(new SendInputSimulator(), clock);
         _thread = new Thread(() => Run(macro, options, clock, finished))
         {
@@ -40,6 +41,12 @@ internal sealed class MacroSession
             return Volatile.Read(ref _pass);
         }
     }
+
+    /// <summary>The macro this session plays: a snapshot, unchanged by edits made while it plays.</summary>
+    public Macro Macro { get; }
+
+    /// <summary>The step about to run or running, or <c>null</c>. Safe to read from any thread.</summary>
+    public PlaybackPosition? Position => _player.Position;
 
     /// <summary>Whole passes that finished. Read after the session finishes.</summary>
     public int CompletedPasses => Volatile.Read(ref _completedPasses);

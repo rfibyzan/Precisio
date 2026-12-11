@@ -116,6 +116,7 @@
   <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G membungkus ke Ulangi atau Tahan sambil.</value></data>
   <data name="MenuWrapIn" xml:space="preserve"><value>Bungkus dengan {0}</value></data>
   <data name="MenuUnwrap" xml:space="preserve"><value>Buka bungkus</value></data>
+  <data name="EditorTestPlay" xml:space="preserve"><value>Uji putar</value></data>
   <data name="MenuFold" xml:space="preserve"><value>Lipat</value></data>
   <data name="MenuUnfold" xml:space="preserve"><value>Buka lipatan</value></data>
   <data name="RowFolded" xml:space="preserve"><value>dilipat</value></data>

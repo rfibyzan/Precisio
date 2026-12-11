@@ -24,6 +24,10 @@ internal sealed unsafe partial class EditorWindow
     private const nuint CollectTimer = 1;
     private const uint CollectDelayMs = 1000;
 
+    /// <summary>Moves the playing-row mark a few times a second, like the auto clicker's status.</summary>
+    private const nuint PlaybackTimer = 2;
+    private const uint PlaybackRefreshMs = 100;
+
     /// <summary>What "Tidak" goes back to: the macro when the editor opened, or when it was last saved.</summary>
     private Macro _original = null!;
     private bool _originalDirty;
@@ -142,6 +146,13 @@ internal sealed unsafe partial class EditorWindow
             return;
         }
 
+        if (id == _testPlay.Id)
+        {
+            CommitFocusedField();
+            _host.TogglePlay();
+            return;
+        }
+
         if (id == _add.Id)
         {
             Run(EditorCommand.AddStep);
@@ -203,6 +214,27 @@ internal sealed unsafe partial class EditorWindow
                 Applied(_editor.Unwrap());
                 break;
         }
+    }
+
+    /// <summary>The macro started or stopped playing, from Uji putar, the Macro tab or F9.</summary>
+    public void PlaybackChanged()
+    {
+        bool playing = _host.IsPlaying;
+        _testPlay.Danger = playing;
+        _testPlay.Text = playing ? Strings.Stop : Strings.EditorTestPlay;
+        PInvoke.SetWindowText(_testPlay.Hwnd, _testPlay.Text); // Screen readers read the window text.
+        if (playing)
+        {
+            PInvoke.SetTimer(Handle, PlaybackTimer, PlaybackRefreshMs, null);
+            _list.SetPlaying(_host.PlaybackPosition?.Path);
+        }
+        else
+        {
+            PInvoke.KillTimer(Handle, PlaybackTimer);
+            _list.SetPlaying(null);
+        }
+
+        Layout();
     }
 
     /// <summary>Bungkus: asks for Ulangi or Tahan sambil under the active row, then wraps the selection in it.</summary>
