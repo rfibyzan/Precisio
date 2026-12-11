@@ -26,10 +26,24 @@ internal sealed unsafe class StepListView : Window
     private const int ChipSize = 32;
     private const uint DLGC_WANTARROWS = 0x0001;
     private const nuint MK_SHIFT = 0x0004;
+    private const nuint DragScrollTimer = 1;
 
     private readonly MacroEditor _editor;
     private readonly Action _selectionChanged;
     private readonly Action<int, int> _openMenu;
+    private readonly Action<int> _drop;
+
+    /// <summary>The row the left button went down on, while it is down; -1 otherwise.</summary>
+    private int _pressRow = -1;
+    private int _pressX;
+    private int _pressY;
+
+    /// <summary>A press inside a selection of several steps selects that row on release, unless it became a drag.</summary>
+    private bool _selectOnRelease;
+    private bool _dragging;
+
+    /// <summary>While dragging: the steps go on the line above this row (<c>Rows.Count</c> for the end), or -1.</summary>
+    private int _dropRow = -1;
     private Palette _palette;
     private Fonts _fonts;
     private uint _dpi;
@@ -43,11 +57,13 @@ internal sealed unsafe class StepListView : Window
     private StepPath? _playingPath;
     private int _numberWidth;
 
-    private StepListView(MacroEditor editor, Action selectionChanged, Action<int, int> openMenu, Palette palette, Fonts fonts, uint dpi)
+    private StepListView(MacroEditor editor, Action selectionChanged, Action<int, int> openMenu, Action<int> drop,
+        Palette palette, Fonts fonts, uint dpi)
     {
         _editor = editor;
         _selectionChanged = selectionChanged;
         _openMenu = openMenu;
+        _drop = drop;
         _palette = palette;
         _fonts = fonts;
         _dpi = dpi;
@@ -57,10 +73,11 @@ internal sealed unsafe class StepListView : Window
     public static void Register() => RegisterClass(ClassName, ArrowCursor);
 
     /// <param name="openMenu">Opens the row menu with its corner at a screen point (right-click, Shift+F10, Menu key).</param>
+    /// <param name="drop">Moves the selection to the line above a row, as <see cref="MacroEditor.MoveTo"/>.</param>
     public static StepListView Create(HWND parent, MacroEditor editor, Action selectionChanged, Action<int, int> openMenu,
-        Palette palette, Fonts fonts, uint dpi)
+        Action<int> drop, Palette palette, Fonts fonts, uint dpi)
     {
-        var view = new StepListView(editor, selectionChanged, openMenu, palette, fonts, dpi);
+        var view = new StepListView(editor, selectionChanged, openMenu, drop, palette, fonts, dpi);
         view.Create(ClassName, Strings.EditorSteps,
             WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL,
             default, 0, 0, 0, 0, parent);
@@ -193,8 +210,61 @@ internal sealed unsafe class StepListView : Window
                     }
                     else
                     {
-                        SelectRow(hit);
+                        // Pressing a row may start a drag. Inside a selection of several steps the selection stays,
+                        // so all of it can be dragged; a plain click selects the row on release.
+                        _selectOnRelease = _editor.SelectedCount > 1 && hit >= _editor.SelectionStart && hit <= _editor.SelectionEnd;
+                        if (!_selectOnRelease)
+                        {
+                            SelectRow(hit);
+                        }
+
+                        _pressRow = hit;
+                        _pressX = (short)(lParam.Value & 0xFFFF);
+                        _pressY = (short)((lParam.Value >> 16) & 0xFFFF);
+                        PInvoke.SetCapture(Handle);
                     }
+                }
+
+                return default;
+
+            case PInvoke.WM_MOUSEMOVE when _pressRow >= 0:
+                OnDragMove((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
+                return default;
+
+            case PInvoke.WM_LBUTTONUP when _pressRow >= 0:
+                int pressedRow = _pressRow;
+                bool selectOnRelease = _selectOnRelease && !_dragging;
+                int drop = _dragging ? _dropRow : -1;
+                EndDrag(); // Releases the capture first: the drop may open nothing, but it must not find it held.
+                if (drop >= 0)
+                {
+                    _drop(drop);
+                }
+                else if (selectOnRelease)
+                {
+                    SelectRow(pressedRow);
+                }
+
+                return default;
+
+            case PInvoke.WM_CAPTURECHANGED when _pressRow >= 0:
+                // Another window took the mouse (a menu, Alt+Tab): the drag ends without a drop.
+                EndDrag();
+                return default;
+
+            case PInvoke.WM_KEYDOWN when _dragging && wParam.Value == 0x1B: // Esc
+                EndDrag();
+                return default;
+
+            case PInvoke.WM_TIMER when wParam.Value == DragScrollTimer:
+                PInvoke.GetCursorPos(out System.Drawing.Point cursor);
+                PInvoke.ScreenToClient(Handle, ref cursor);
+                int edge = S(StepRowHeight) / 2;
+                int height = ClientHeight();
+                if (cursor.Y < edge || cursor.Y > height - edge)
+                {
+                    ScrollTo(_scroll + (cursor.Y < edge ? -S(24) : S(24)));
+                    UpdateDrop(cursor.Y);
                 }
 
                 return default;
@@ -353,6 +423,70 @@ internal sealed unsafe class StepListView : Window
 
     /// <summary>The left edge of a row's chip: the fold mark sits just before it.</summary>
     private int FoldMarkRight(StepRow row) => S(8) + _numberWidth + S(12) + row.Depth * S(RailSlot);
+
+    private void OnDragMove(int x, int y)
+    {
+        if (!_dragging)
+        {
+            int dx = PInvoke.GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CXDRAG, _dpi);
+            int dy = PInvoke.GetSystemMetricsForDpi(SYSTEM_METRICS_INDEX.SM_CYDRAG, _dpi);
+            if (Math.Abs(x - _pressX) < dx && Math.Abs(y - _pressY) < dy)
+            {
+                return;
+            }
+
+            _dragging = true;
+            PInvoke.SetTimer(Handle, DragScrollTimer, 50, null);
+        }
+
+        UpdateDrop(y);
+    }
+
+    /// <summary>The line nearest to <paramref name="y"/> (client coordinates): above the row, or below it past its middle.</summary>
+    private void UpdateDrop(int y)
+    {
+        int content = Math.Clamp(y + _scroll, 0, _tops[^1]);
+        int count = _editor.Rows.Count;
+        int found = Array.BinarySearch(_tops, 0, count + 1, content);
+        int row = Math.Max(0, found >= 0 ? found : ~found - 1);
+        int target = row >= count ? count : content < (_tops[row] + _tops[row + 1]) / 2 ? row : row + 1;
+        if (target != _dropRow)
+        {
+            _dropRow = target;
+            PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+        }
+    }
+
+    private void EndDrag()
+    {
+        bool dragging = _dragging;
+        _pressRow = -1;
+        _dragging = false;
+        _selectOnRelease = false;
+        _dropRow = -1;
+        PInvoke.KillTimer(Handle, DragScrollTimer);
+        if (PInvoke.GetCapture() == Handle)
+        {
+            PInvoke.ReleaseCapture();
+        }
+
+        if (dragging)
+        {
+            PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+        }
+    }
+
+    /// <summary>The line where dragged steps would go, indented to the level they would land at.</summary>
+    private void PaintDropLine(ref Canvas canvas, int width)
+    {
+        IReadOnlyList<StepRow> rows = _editor.Rows;
+        int depth = _dropRow >= rows.Count ? 0 : rows[_dropRow].IsBlockEnd ? rows[_dropRow].Depth + 1 : rows[_dropRow].Depth;
+        int y = _tops[_dropRow] - (S(RowGap) / 2) - _scroll;
+        int left = S(8) + _numberWidth + S(12) + (depth * S(RailSlot));
+        int thickness = Math.Max(2, S(2));
+        RECT line = new() { left = left, top = y - (thickness / 2), right = width - S(8), bottom = y - (thickness / 2) + thickness };
+        canvas.FillRounded(line, thickness / 2, _palette.Primary);
+    }
 
     private void ExtendTo(int row)
     {
@@ -575,6 +709,11 @@ internal sealed unsafe class StepListView : Window
                             || (several && i >= _editor.SelectionStart && i <= _editor.SelectionEnd);
                         PaintRow(ref canvas, rows[i], selected, focused && i == _editor.Selected, i == _playing, _tops[i] - _scroll, width);
                     }
+                }
+
+                if (_dragging && _dropRow >= 0)
+                {
+                    PaintDropLine(ref canvas, width);
                 }
             }
         }

@@ -154,3 +154,5 @@ GetForegroundWindow
 
 // Editor 6c
 ClientToScreen
+GetCapture
+ScreenToClient

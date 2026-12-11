@@ -263,6 +263,15 @@ internal sealed unsafe partial class EditorWindow
         PInvoke.SetFocus(_list.Handle);
     }
 
+    /// <summary>A drag in the list ended on a line. A drop where nothing changes stays silent.</summary>
+    private void DropSteps(int row)
+    {
+        if (_editor.MoveTo(row))
+        {
+            Applied(true);
+        }
+    }
+
     /// <summary>The list's right-click menu: what can be done with the selected steps.</summary>
     private void OpenRowMenu(int x, int y)
     {

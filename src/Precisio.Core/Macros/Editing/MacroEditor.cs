@@ -193,6 +193,59 @@ public sealed class MacroEditor
     }
 
     /// <summary>
+    /// Moves the selection to the line above <paramref name="row"/> (seret): before that step at its level, as the
+    /// last step of the block when the row is a block end, or at the very end for <c>Rows.Count</c>.
+    /// </summary>
+    /// <returns>
+    /// <c>false</c> if nothing is selected, the line is inside the selection or right next to it (nothing would
+    /// change), or the steps would nest deeper than <see cref="Macro.MaxDepth"/>.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="row"/> is not a row or <c>Rows.Count</c>.</exception>
+    public bool MoveTo(int row)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(row, Rows.Count);
+        if (_selection is not { } selected)
+        {
+            return false;
+        }
+
+        (StepPath parent, int index) = row == Rows.Count ? (new StepPath([]), Steps.Count)
+            : Rows[row].IsBlockEnd ? (Rows[row].Path, ((BlockStep)Rows[row].Step).Steps.Count)
+            : (Parent(Rows[row].Path), Rows[row].Path.Indices[^1]);
+
+        // Turn the line into where the steps go once they have been taken out of their place.
+        if (parent == selected.Parent)
+        {
+            if (index >= selected.First && index <= selected.Last + 1)
+            {
+                return false;
+            }
+
+            if (index > selected.Last)
+            {
+                index -= selected.Count;
+            }
+        }
+        else if (IsUnder(parent, selected.Parent))
+        {
+            int depth = selected.Parent.Indices.Length;
+            int step = parent.Indices[depth];
+            if (step >= selected.First && step <= selected.Last)
+            {
+                return false; // Into a selected block.
+            }
+
+            if (step > selected.Last)
+            {
+                parent = new StepPath(parent.Indices.SetItem(depth, step - selected.Count));
+            }
+        }
+
+        return Move(selected, parent, index);
+    }
+
+    /// <summary>
     /// Puts <paramref name="step"/> in place of the selected step as one undo entry. A block keeps its steps:
     /// pass <c>block with { … }</c>, since a block's contents change through the list, not the settings panel.
     /// </summary>
