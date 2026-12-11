@@ -215,9 +215,11 @@ internal sealed unsafe partial class EditorWindow
         LoadInspector();
         RedrawHeader();
 
-        // Deleting the last step hides Duplikat and Hapus; a hidden button must not keep the focus.
+        // Deleting the last step hides Duplikat and Hapus; a hidden button must not keep the focus. A change applied
+        // while the focus leaves for another application leaves it there: SetFocus would take the editor back.
         HWND focus = PInvoke.GetFocus();
-        if (focus.IsNull || !PInvoke.IsWindowVisible(focus))
+        bool hiddenChild = !focus.IsNull && PInvoke.IsChild(Handle, focus) && !PInvoke.IsWindowVisible(focus);
+        if (hiddenChild || (focus.IsNull && PInvoke.GetForegroundWindow() == Handle))
         {
             PInvoke.SetFocus(_list.Handle);
         }

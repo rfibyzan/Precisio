@@ -124,9 +124,11 @@ internal sealed unsafe class StepListView : Window
                 return default;
 
             case PInvoke.WM_LBUTTONDOWN:
-                PInvoke.SetFocus(Handle);
+                // The row under the mouse, before SetFocus: taking the focus from a panel field applies it, and
+                // that refresh scrolls back to the step it changed.
                 int hit = RowAt((short)((lParam.Value >> 16) & 0xFFFF) + _scroll);
-                if (hit >= 0)
+                PInvoke.SetFocus(Handle);
+                if (hit >= 0 && hit < _editor.Rows.Count)
                 {
                     SelectRow(hit);
                 }

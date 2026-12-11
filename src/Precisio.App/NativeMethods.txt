@@ -147,3 +147,7 @@ WA_INACTIVE
 TRACKMOUSEEVENT_FLAGS
 HTTRANSPARENT
 IsIconic
+
+// Editor 6b review fixes
+IsChild
+GetForegroundWindow

@@ -161,13 +161,16 @@ internal sealed unsafe partial class EditorWindow
         return textField;
     }
 
-    /// <summary>A multi-line EDIT asks for every key, Tab included; give Tab back so the keyboard is never trapped.</summary>
+    /// <summary>
+    /// A multi-line EDIT asks for every key. Tab goes back to the dialog manager so the keyboard is never trapped,
+    /// and Esc too: in a dialog a multi-line EDIT answers Esc by closing its parent, here the editor.
+    /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static LRESULT MultilineProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, nuint id, nuint data)
     {
         LRESULT result = PInvoke.DefSubclassProc(hwnd, message, wParam, lParam);
         if (message == PInvoke.WM_GETDLGCODE && lParam.Value != 0
-            && ((MSG*)lParam.Value)->message == PInvoke.WM_KEYDOWN && ((MSG*)lParam.Value)->wParam.Value == 0x09)
+            && ((MSG*)lParam.Value)->message == PInvoke.WM_KEYDOWN && ((MSG*)lParam.Value)->wParam.Value is 0x09 or 0x1B)
         {
             result = (LRESULT)(result.Value & ~(nint)(DLGC_WANTALLKEYS | DLGC_WANTTAB));
         }
@@ -299,6 +302,19 @@ internal sealed unsafe partial class EditorWindow
         ShowChoices(form);
         if (result.Step is not { } step)
         {
+            // Coordinates a choice filled in (Koordinat tetap, Pilih di layar) stay in the fields until the other
+            // field is fixed; otherwise the next read would drop them.
+            _loading = true;
+            try
+            {
+                SetFieldText(_x, form.X);
+                SetFieldText(_y, form.Y);
+            }
+            finally
+            {
+                _loading = false;
+            }
+
             ShowErrors(result.Errors);
             return;
         }
