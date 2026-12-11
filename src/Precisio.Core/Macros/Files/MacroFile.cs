@@ -10,6 +10,9 @@ public static class MacroFile
 {
     public const int CurrentVersion = 1;
 
+    /// <summary>The largest file Precisio opens; anything larger is refused before it is read.</summary>
+    public const long MaxBytes = 64L * 1024 * 1024;
+
     private static readonly MacroFileJsonContext s_json = new(new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

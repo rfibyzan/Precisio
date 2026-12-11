@@ -11,7 +11,7 @@ internal sealed class MacroFileTooLargeException(string path)
 /// <summary>Reads and writes <c>.precisio</c> files.</summary>
 internal static class MacroFiles
 {
-    public const long MaxBytes = 64L * 1024 * 1024;
+    public const long MaxBytes = MacroFile.MaxBytes;
 
     /// <exception cref="MacroFileTooLargeException">The file is over <see cref="MaxBytes"/>.</exception>
     /// <exception cref="MacroFormatException">The file is not a macro this build can read.</exception>
