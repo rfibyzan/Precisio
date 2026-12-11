@@ -43,9 +43,16 @@ internal sealed unsafe partial class EditorWindow
             Ctrl: PInvoke.GetKeyState(0x11) < 0,
             Shift: PInvoke.GetKeyState(0x10) < 0,
             Alt: message->message == PInvoke.WM_SYSKEYDOWN && (message->lParam.Value & (1 << 29)) != 0);
-        if (EditorShortcuts.Find(new Key((ushort)message->wParam.Value), modifiers) is not { } command)
+        ShortcutFocus focus = editor.FocusKind(PInvoke.GetFocus());
+        if (EditorShortcuts.Find(new Key((ushort)message->wParam.Value), modifiers, focus) is not { } command)
         {
             return false;
+        }
+
+        if (focus == ShortcutFocus.TextField)
+        {
+            // Save and Duplicate act on what was typed: apply it first. A field that is not valid stays red.
+            editor.CommitFocusedField();
         }
 
         bool repeat = (message->lParam.Value & (1 << 30)) != 0;
@@ -61,6 +68,7 @@ internal sealed unsafe partial class EditorWindow
     /// <returns><c>false</c> if the user chose to keep it open.</returns>
     public bool Close()
     {
+        CommitFocusedField();
         MacroDocument document = _host.Document;
         if (document.Macro.Equals(_original))
         {
@@ -88,6 +96,7 @@ internal sealed unsafe partial class EditorWindow
             }
         }
 
+        _closing = true;
         PInvoke.DestroyWindow(Handle);
         return true;
     }
@@ -116,7 +125,19 @@ internal sealed unsafe partial class EditorWindow
         }
 
         // Enter and Esc from the dialog manager: the editor has no default button, and Esc is the emergency stop.
-        if (id is IdOk or IdCancel || notification != Native.BN_CLICKED)
+        // Enter in a one-line field of the panel applies that field; the text field takes Enter as a new line.
+        if (id == IdOk)
+        {
+            HWND focus = PInvoke.GetFocus();
+            if (IsInspectorEdit(focus) && focus != _text.Edit && _form is not null)
+            {
+                Commit(ReadControls());
+            }
+
+            return;
+        }
+
+        if (id == IdCancel || notification != Native.BN_CLICKED || OnPanelButton(id))
         {
             return;
         }

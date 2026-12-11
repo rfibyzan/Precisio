@@ -49,6 +49,7 @@ Aturan:
 - Peringatkan sebelum diputar bila macro berakhir dengan tombol yang masih ditahan, ada blok kosong, ada langkah sesudah "Ulangi terus", atau "Ulangi terus" tanpa Wait (`MacroAnalyzer`).
 - Saat playback berhenti (selesai, dibatalkan, darurat, atau gagal), lepaskan semua tombol keyboard dan mouse yang masih ditahan.
 - Pintasan editor: `Ins` tambah langkah, `Ctrl+D` duplikat, `Del` hapus, `Ctrl+G` bungkus ke blok, `Alt+↑/↓` pindah, `Ctrl+Z`/`Ctrl+Y` urungkan/ulangi, `F8` rekam di sini, `F9` uji putar, `Ctrl+S` simpan.
+- Panel pengaturan (6b, desain di `docs/superpowers/specs/2026-12-11-macro-editor-6b-design.md`) langsung menerapkan perubahan: pilihan saat dipilih, kolom ketik saat fokus keluar atau `Enter`, dan setiap perubahan menjadi satu langkah urungkan. Isian dibaca lewat `StepForm` (Core). Durasi memakai koma sebagai desimal dan satuan terbesar yang membuat angkanya bulat, jadi Wait rekaman tidak kehilangan presisi. Di kolom ketik, `Del`, `Ins`, `Ctrl+Z/Y`, dan `Alt+↑/↓` milik kolom (`EditorShortcuts` dengan `ShortcutFocus`). Penangkap tombol (`Ui/KeyCaptureField`, `ChordBuilder`) tidak menangkap `Tab` dan `Esc`; tombol dari daftar mengganti tombol utama, dan pengubah dari daftar ditambahkan atau dilepas dari kombinasi.
 
 ### Umum
 - Hotkey global yang bisa diatur (default: `F6` start/stop auto clicker, `F8` rekam, `F9` putar, `Esc` darurat stop semua).
@@ -149,7 +150,7 @@ Langkah manual setelahnya:
 
 Catatan paket: **FluentAssertions dikunci di 7.x.** Versi 8 ke atas memakai lisensi komersial Xceed. Jangan naikkan ke 8 tanpa keputusan eksplisit dari pemilik proyek.
 
-Urutan pengerjaan yang disarankan: (1) auto clicker, (2) hotkey global + darurat stop, (3) recorder, (4) player, (5) simpan/buka file, (6) editor macro manual, (7) tray dan settings. Player (4) dan simpan/buka (5) sudah ada, termasuk tab Macro di App. Editor (6) sedang dikerjakan: 6a (jendela editor: daftar, Tambah, Duplikat, Hapus, pindah, urungkan/ulangi, simpan) sudah ada; 6b (pengaturan tiap langkah di inspector) dan 6c (Bungkus, pilih banyak, lipat blok, seret, Uji putar) belum. Recorder (3) belum. Tray dan settings (7) dibagi lima: (7.1) title bar custom, sudah ada; (7.2) jendela Pengaturan dasar; (7.3) hotkey yang bisa diatur; (7.4) logo `.ico`, ikon tray, minimize ke tray; (7.5) bahasa Inggris. 7.1 dan 7.2 dirilis bersama; tombol ⚙ ditambahkan di 7.2.
+Urutan pengerjaan yang disarankan: (1) auto clicker, (2) hotkey global + darurat stop, (3) recorder, (4) player, (5) simpan/buka file, (6) editor macro manual, (7) tray dan settings. Player (4) dan simpan/buka (5) sudah ada, termasuk tab Macro di App. Editor (6) sedang dikerjakan: 6a (jendela editor: daftar, Tambah, Duplikat, Hapus, pindah, urungkan/ulangi, simpan) dan 6b (pengaturan tiap langkah di inspector) sudah ada; 6c (Bungkus, pilih banyak, lipat blok, seret, Uji putar) belum. Recorder (3) belum. Tray dan settings (7) dibagi lima: (7.1) title bar custom, sudah ada; (7.2) jendela Pengaturan dasar; (7.3) hotkey yang bisa diatur; (7.4) logo `.ico`, ikon tray, minimize ke tray; (7.5) bahasa Inggris. 7.1 dan 7.2 dirilis bersama; tombol ⚙ ditambahkan di 7.2.
 
 ## Konvensi kode
 

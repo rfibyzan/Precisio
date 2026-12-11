@@ -51,6 +51,9 @@ internal sealed unsafe partial class EditorWindow
     /// <summary>Set while the panel writes values into its fields, so their change notifications are ignored.</summary>
     private bool _loading;
 
+    /// <summary>Set once closing is decided, so focus leaving a field while the window goes away changes nothing.</summary>
+    private bool _closing;
+
     /// <summary>The message of the fields that are not valid, or <c>null</c>.</summary>
     private string? _error;
 
@@ -227,6 +230,13 @@ internal sealed unsafe partial class EditorWindow
             _loading = false;
         }
 
+        ShowChoices(form);
+    }
+
+    /// <summary>Marks the chosen segments and writes the selects and the key field, leaving the text fields alone.</summary>
+    private void ShowChoices(StepForm form)
+    {
+        _form = form;
         Check(_holdSegments, (int)form.Hold);
         Check(_repeatSegments, form.Repeat == RepeatMode.Count ? 0 : 1);
         Check(_directionSegments, (int)form.Direction);
@@ -274,8 +284,171 @@ internal sealed unsafe partial class EditorWindow
 
     private bool IsInspectorEdit(HWND hwnd) => _fields.Exists(f => f.Edit == hwnd);
 
+    /// <summary>
+    /// Applies <paramref name="form"/> to the selected step as one undo entry. Fields that are not valid get a red
+    /// frame and a message, and the step stays as it was; a form that changes nothing changes nothing, silently.
+    /// </summary>
+    private void Commit(StepForm form)
+    {
+        if (_form is null || _closing || _editor.Selected < 0 || _editor.Rows[_editor.Selected].IsBlockEnd)
+        {
+            return;
+        }
+
+        StepFormResult result = form.Read(_editor.Rows[_editor.Selected].Step);
+        ShowChoices(form);
+        if (result.Step is not { } step)
+        {
+            ShowErrors(result.Errors);
+            return;
+        }
+
+        if (_editor.Replace(step))
+        {
+            Applied(true);
+        }
+        else
+        {
+            ShowErrors([]);
+        }
+    }
+
+    /// <summary>Commits the text field that has the focus, so a shortcut or closing sees what was typed.</summary>
+    private void CommitFocusedField()
+    {
+        if (_form is not null && IsInspectorEdit(PInvoke.GetFocus()))
+        {
+            Commit(ReadControls());
+        }
+    }
+
     private void OnChordCaptured(KeyChord chord)
     {
+        if (_form is not null)
+        {
+            Commit(ReadControls() with { Keys = chord });
+        }
+    }
+
+    /// <returns><c>true</c> if <paramref name="id"/> is one of the panel's choices.</returns>
+    private bool OnPanelButton(int id)
+    {
+        if (_form is not { } shown)
+        {
+            return false;
+        }
+
+        if (Segment(_holdSegments, id) is { } hold)
+        {
+            Commit(ReadControls().WithHold((HoldTargetKind)hold));
+        }
+        else if (Segment(_repeatSegments, id) is { } repeat)
+        {
+            Commit(ReadControls() with { Repeat = repeat == 0 ? RepeatMode.Count : RepeatMode.UntilStopped });
+        }
+        else if (Segment(_directionSegments, id) is { } direction)
+        {
+            Commit(ReadControls() with { Direction = (ScrollDirection)direction });
+        }
+        else if (Segment(_keyActionSegments, id) is { } keyAction)
+        {
+            Commit(ReadControls() with { KeyAction = (KeyAction)keyAction });
+        }
+        else if (Segment(_positionSegments, id) is { } position)
+        {
+            PInvoke.GetCursorPos(out System.Drawing.Point cursor);
+            Commit((PositionMode)position == PositionMode.Fixed
+                ? ReadControls().WithFixedPosition(new ScreenPoint(cursor.X, cursor.Y))
+                : ReadControls() with { Position = PositionMode.Cursor });
+        }
+        else if (id == _mouseButtonSelect.Id)
+        {
+            MouseButton button = PopupChoice.Choose(Handle, _mouseButtonSelect.Hwnd,
+                [.. Enum.GetValues<MouseButton>().Select(b => (b, MouseButtonName(b)))], shown.Button, _dpi, _host.Modal);
+            Commit(ReadControls() with { Button = button });
+        }
+        else if (id == _clickActionSelect.Id)
+        {
+            ClickAction action = PopupChoice.Choose(Handle, _clickActionSelect.Hwnd,
+                [.. Enum.GetValues<ClickAction>().Select(a => (a, ClickActionName(a)))], shown.ClickAction, _dpi, _host.Modal);
+            Commit(ReadControls() with { ClickAction = action });
+        }
+        else if (id == _unitSelect.Id)
+        {
+            // The number stays as typed: "2" ms becomes "2" dtk, as with any number-and-unit field.
+            DurationUnit unit = PopupChoice.Choose(Handle, _unitSelect.Hwnd,
+                [.. Enum.GetValues<DurationUnit>().Select(u => (u, UnitName(u)))], shown.Unit, _dpi, _host.Modal);
+            Commit(ReadControls() with { Unit = unit });
+        }
+        else if (id == _keyList.Id)
+        {
+            if (ChooseListKey(shown.Keys) is { } key)
+            {
+                Commit(ReadControls() with { Keys = ChordBuilder.Pick(shown.Keys, key) });
+            }
+        }
+        else if (id == _pick.Id)
+        {
+            PickLocation();
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The keys the field cannot capture; the modifiers already in <paramref name="chord"/> are ticked.</summary>
+    private Key? ChooseListKey(KeyChord chord)
+    {
+        var items = new List<string?>();
+        var keys = new List<Key?>();
+        IReadOnlyList<Key> list = ChordBuilder.ListKeys;
+        for (int i = 0; i < list.Count; i++)
+        {
+            // Groups: Precisio's hotkeys and Tab, the modifiers, left and right modifiers, F13 to F24, the rest.
+            if (i is 5 or 9 or 16 or 28)
+            {
+                items.Add(null);
+                keys.Add(null);
+            }
+
+            items.Add(list[i].Name);
+            keys.Add(list[i]);
+        }
+
+        bool[] isChecked = [.. keys.Select(k => k is { IsModifier: true } key && chord.Keys.Contains(key))];
+        int chosen = PopupChoice.ChooseIndex(Handle, _keyList.Hwnd, [.. items], isChecked, _dpi, _host.Modal);
+        return chosen >= 0 ? keys[chosen] : null;
+    }
+
+    private void PickLocation()
+    {
+        LocationPicker.Show(point =>
+        {
+            if (point is { } picked && _form is not null)
+            {
+                Commit(ReadControls() with
+                {
+                    Position = PositionMode.Fixed,
+                    X = picked.X.ToString(CultureInfo.InvariantCulture),
+                    Y = picked.Y.ToString(CultureInfo.InvariantCulture),
+                });
+            }
+
+            PInvoke.SetForegroundWindow(Handle);
+            if (!_hidden.Contains(_pick.Hwnd))
+            {
+                PInvoke.SetFocus(_pick.Hwnd);
+            }
+        });
+    }
+
+    private static int? Segment(OwnerButton[] segments, int id)
+    {
+        int index = Array.FindIndex(segments, s => s.Id == id);
+        return index >= 0 ? index : null;
     }
 
     private void OnFieldNotification(TextField field, uint notification)
@@ -292,10 +465,25 @@ internal sealed unsafe partial class EditorWindow
                 break;
             case Native.EN_KILLFOCUS:
                 InvalidateFrame(field);
+                if (!_loading && _form is not null)
+                {
+                    Commit(ReadControls());
+                }
+
                 break;
             case Native.EN_CHANGE when !_loading && field.HasError:
                 field.HasError = false;
-                InvalidateFrame(field);
+                if (_fields.TrueForAll(f => !f.HasError))
+                {
+                    _error = null;
+                    LayoutInspector();
+                    RedrawInspector();
+                }
+                else
+                {
+                    InvalidateFrame(field);
+                }
+
                 break;
         }
     }
