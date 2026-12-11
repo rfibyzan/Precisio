@@ -160,4 +160,8 @@
   <data name="DurationHours" xml:space="preserve"><value>jam</value></data>
   <data name="DecimalSeparator" xml:space="preserve"><value>,</value></data>
   <data name="GroupSeparator" xml:space="preserve"><value>.</value></data>
+  <data name="KeyCaptureListening" xml:space="preserve"><value>Menunggu tombol…</value></data>
+  <data name="KeyCaptureLabel" xml:space="preserve"><value>Tombol atau kombinasi</value></data>
+  <data name="KeyCaptureHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombolnya. Hotkey Precisio (F6, F8, F9, Esc) tidak bisa direkam di sini; pilih dari daftar.</value></data>
+  <data name="KeyCaptureList" xml:space="preserve"><value>Atau pilih dari daftar…</value></data>
 </root>

@@ -44,7 +44,7 @@ internal abstract unsafe class Window
     protected static HCURSOR ArrowCursor => PInvoke.LoadCursor(default, PInvoke.IDC_ARROW);
 
     protected void Create(string className, string title, WINDOW_STYLE style, WINDOW_EX_STYLE exStyle,
-        int x, int y, int width, int height, HWND owner = default)
+        int x, int y, int width, int height, HWND owner = default, int id = 0)
     {
         s_creating = this;
         try
@@ -54,7 +54,7 @@ internal abstract unsafe class Window
             fixed (char* titleChars = title)
             {
                 hwnd = PInvoke.CreateWindowEx(exStyle, classChars, titleChars, style, x, y, width, height,
-                    owner, default, Instance, null);
+                    owner, (HMENU)(nint)id, Instance, null);
             }
 
             if (hwnd.IsNull)
