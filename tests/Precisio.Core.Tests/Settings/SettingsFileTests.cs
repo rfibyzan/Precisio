@@ -12,6 +12,7 @@ public class SettingsFileTests
     private static readonly AppSettings Changed = new()
     {
         Theme = ThemeChoice.Dark,
+        Language = LanguageChoice.English,
         AlwaysOnTop = true,
         MinimizeToTray = true,
         Tab = AppTab.Macro,
@@ -54,6 +55,7 @@ public class SettingsFileTests
         AppSettings defaults = AppSettings.Default;
 
         defaults.Theme.Should().Be(ThemeChoice.System);
+        defaults.Language.Should().Be(LanguageChoice.System);
         defaults.AlwaysOnTop.Should().BeFalse();
         defaults.MinimizeToTray.Should().BeFalse();
         defaults.Tab.Should().Be(AppTab.AutoClicker);
@@ -119,11 +121,22 @@ public class SettingsFileTests
         json.Should().Contain("\"version\": 1")
             .And.Contain("\"minimizeToTray\": true")
             .And.Contain("\"theme\": \"dark\"")
+            .And.Contain("\"language\": \"en\"")
             .And.Contain("\"tab\": \"macro\"")
             .And.Contain("\"milliseconds\": 4")
             .And.Contain("\"button\": \"middle\"")
             .And.Contain("\"repeat\": \"forDuration\"")
             .And.Contain("\"speed\": 0.25");
+    }
+
+    [Theory]
+    [InlineData("system", LanguageChoice.System)]
+    [InlineData("id", LanguageChoice.Indonesian)]
+    [InlineData("en", LanguageChoice.English)]
+    public void The_language_is_kept_by_its_short_name(string name, LanguageChoice language)
+    {
+        SettingsFile.Read($$"""{ "language": "{{name}}" }""").Language.Should().Be(language);
+        SettingsFile.Write(AppSettings.Default with { Language = language }).Should().Contain($"\"language\": \"{name}\"");
     }
 
     [Theory]
@@ -145,6 +158,7 @@ public class SettingsFileTests
             {
               "version": 1,
               "theme": "sepia",
+              "language": "klingon",
               "alwaysOnTop": true,
               "tab": "editor",
               "autoClicker": { "button": "x1", "clickType": "triple", "repeat": "sometimes", "position": "fixed", "milliseconds": 30 },
@@ -155,6 +169,7 @@ public class SettingsFileTests
         AppSettings settings = SettingsFile.Read(json);
 
         settings.Theme.Should().Be(ThemeChoice.System);
+        settings.Language.Should().Be(LanguageChoice.System);
         settings.AlwaysOnTop.Should().BeTrue();
         settings.Tab.Should().Be(AppTab.AutoClicker);
         settings.AutoClicker.Button.Should().Be(MouseButton.Left, "the auto clicker offers left, right and middle only");

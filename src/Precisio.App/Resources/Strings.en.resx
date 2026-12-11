@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>Precisio</value></data>
+  <data name="AlwaysOnTop" xml:space="preserve"><value>Always on top</value></data>
+  <data name="TitleSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="TitleMinimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="TitleMinimizeToTray" xml:space="preserve"><value>Minimize to tray</value></data>
+  <data name="MinimizeToTray" xml:space="preserve"><value>Minimize to system tray</value></data>
+  <data name="TrayShow" xml:space="preserve"><value>Show Precisio</value></data>
+  <data name="TrayStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="TrayStopRecording" xml:space="preserve"><value>Stop recording</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
+  <data name="TrayTipClicking" xml:space="preserve"><value>Precisio: auto clicker running</value></data>
+  <data name="TrayTipPlaying" xml:space="preserve"><value>Precisio: macro playing</value></data>
+  <data name="TrayTipRecording" xml:space="preserve"><value>Precisio: recording a macro</value></data>
+  <data name="TitleClose" xml:space="preserve"><value>Close</value></data>
+  <data name="TitlePinOn" xml:space="preserve"><value>Always on top: on</value></data>
+  <data name="TitlePinOff" xml:space="preserve"><value>Always on top: off</value></data>
+  <data name="TabAutoClicker" xml:space="preserve"><value>Auto Clicker</value></data>
+  <data name="TabMacro" xml:space="preserve"><value>Macro</value></data>
+  <data name="Interval" xml:space="preserve"><value>Interval</value></data>
+  <data name="Hours" xml:space="preserve"><value>Hours</value></data>
+  <data name="Minutes" xml:space="preserve"><value>Minutes</value></data>
+  <data name="Seconds" xml:space="preserve"><value>Seconds</value></data>
+  <data name="Milliseconds" xml:space="preserve"><value>Milliseconds</value></data>
+  <data name="IntervalJitter" xml:space="preserve"><value>Random variation</value></data>
+  <data name="IntervalJitterHelp" xml:space="preserve"><value>Shift each click's timing at random</value></data>
+  <data name="SuffixPlusMinusMs" xml:space="preserve"><value>± ms</value></data>
+  <data name="MouseButton" xml:space="preserve"><value>Mouse button</value></data>
+  <data name="ButtonLeft" xml:space="preserve"><value>Left</value></data>
+  <data name="ButtonRight" xml:space="preserve"><value>Right</value></data>
+  <data name="ButtonMiddle" xml:space="preserve"><value>Middle</value></data>
+  <data name="ClickType" xml:space="preserve"><value>Click type</value></data>
+  <data name="ClickSingle" xml:space="preserve"><value>Single</value></data>
+  <data name="ClickDouble" xml:space="preserve"><value>Double</value></data>
+  <data name="Repeat" xml:space="preserve"><value>Repetition</value></data>
+  <data name="RepeatUntilStopped" xml:space="preserve"><value>Until stopped</value></data>
+  <data name="RepeatCount" xml:space="preserve"><value>Repeat</value></data>
+  <data name="RepeatCountField" xml:space="preserve"><value>Repeat count</value></data>
+  <data name="SuffixTimes" xml:space="preserve"><value>times</value></data>
+  <data name="Position" xml:space="preserve"><value>Position</value></data>
+  <data name="PositionCursor" xml:space="preserve"><value>Cursor position</value></data>
+  <data name="PositionFixed" xml:space="preserve"><value>Fixed coordinates</value></data>
+  <data name="PositionJitterField" xml:space="preserve"><value>Position variation</value></data>
+  <data name="SuffixPlusMinusPx" xml:space="preserve"><value>± px</value></data>
+  <data name="Pick" xml:space="preserve"><value>Pick</value></data>
+  <data name="Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="StatusReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="ClickCount" xml:space="preserve"><value>{0} clicks</value></data>
+  <data name="EmergencyStop" xml:space="preserve"><value>Emergency stop</value></data>
+  <data name="WarningFastInterval" xml:space="preserve"><value>Intervals under 10 ms can make other apps slow to respond.</value></data>
+  <data name="ErrorNotAWholeNumber" xml:space="preserve"><value>{0}: enter a whole number.</value></data>
+  <data name="ErrorIntervalTooShort" xml:space="preserve"><value>The interval must be at least 1 ms.</value></data>
+  <data name="ErrorIntervalTooLong" xml:space="preserve"><value>The interval can be at most 24 hours.</value></data>
+  <data name="ErrorJitterTooLarge" xml:space="preserve"><value>Random variation must be less than half the interval.</value></data>
+  <data name="ErrorRepeatCountTooSmall" xml:space="preserve"><value>The repeat count must be at least 1.</value></data>
+  <data name="SettingsHotkeys" xml:space="preserve"><value>Hotkeys</value></data>
+  <data name="HotkeyStartStop" xml:space="preserve"><value>Start/stop auto clicker</value></data>
+  <data name="HotkeyRecord" xml:space="preserve"><value>Record macro</value></data>
+  <data name="HotkeyPlay" xml:space="preserve"><value>Play macro</value></data>
+  <data name="HotkeyEmergency" xml:space="preserve"><value>Emergency stop</value></data>
+  <data name="HotkeyHelp" xml:space="preserve"><value>Click a field, then press the new key or combination. Click outside the field to cancel. The emergency stop can be changed, but not cleared.</value></data>
+  <data name="HotkeyPress" xml:space="preserve"><value>Press a key…</value></data>
+  <data name="HotkeyNone" xml:space="preserve"><value>None</value></data>
+  <data name="HotkeyConflict" xml:space="preserve"><value>Already used for {0}.</value></data>
+  <data name="HotkeyBlocksTyping" xml:space="preserve"><value>{0} can't be typed or used in other apps while Precisio is open.</value></data>
+  <data name="HotkeyShared" xml:space="preserve"><value>{0} is also used by another app. That app won't receive it while Precisio is running.</value></data>
+  <data name="InjectionFailedTitle" xml:space="preserve"><value>Click blocked by Windows</value></data>
+  <data name="InjectionFailedBody" xml:space="preserve"><value>The target window runs as administrator, so Windows blocks clicks from Precisio. Run Precisio as administrator to click that window.</value></data>
+  <data name="RequiresWindows10" xml:space="preserve"><value>Precisio needs Windows 10 version 1809 or later.</value></data>
+  <data name="UnexpectedErrorTitle" xml:space="preserve"><value>Precisio stopped</value></data>
+  <data name="PickHint" xml:space="preserve"><value>Click to pick · Esc to cancel</value></data>
+  <data name="Recording" xml:space="preserve"><value>Recording</value></data>
+  <data name="MacroUntitled" xml:space="preserve"><value>Untitled</value></data>
+  <data name="MacroNone" xml:space="preserve"><value>No macro yet</value></data>
+  <data name="MacroNoneHelp" xml:space="preserve"><value>Record with {0}, open a .precisio file, or build the steps yourself with New.</value></data>
+  <data name="MacroNoneHelpNoHotkey" xml:space="preserve"><value>Record a macro, open a .precisio file, or build the steps yourself with New.</value></data>
+  <data name="MacroMeta" xml:space="preserve"><value>{0} steps · {1} long</value></data>
+  <data name="MacroMetaForever" xml:space="preserve"><value>{0} steps · repeats forever</value></data>
+  <data name="MacroNew" xml:space="preserve"><value>New</value></data>
+  <data name="MacroOpen" xml:space="preserve"><value>Open…</value></data>
+  <data name="MacroSave" xml:space="preserve"><value>Save</value></data>
+  <data name="Speed" xml:space="preserve"><value>Speed</value></data>
+  <data name="SpeedHelp" xml:space="preserve"><value>1x = same as recorded</value></data>
+  <data name="PlaybackCount" xml:space="preserve"><value>Repeat</value></data>
+  <data name="PlaybackForever" xml:space="preserve"><value>Until stopped</value></data>
+  <data name="PlaybackFor" xml:space="preserve"><value>For</value></data>
+  <data name="SuffixMinutes" xml:space="preserve"><value>minutes</value></data>
+  <data name="Play" xml:space="preserve"><value>Play</value></data>
+  <data name="PassOf" xml:space="preserve"><value>Pass {0} of {1}</value></data>
+  <data name="Pass" xml:space="preserve"><value>Pass {0}</value></data>
+  <data name="WarningTooDeep" xml:space="preserve"><value>The block at step {0} is nested more than 8 levels deep.</value></data>
+  <data name="WarningEmptyBlock" xml:space="preserve"><value>The block at step {0} is empty.</value></data>
+  <data name="WarningInputStillHeld" xml:space="preserve"><value>The key held at step {0} is still down when the macro ends. Precisio releases it at the end of each pass.</value></data>
+  <data name="WarningUnreachable" xml:space="preserve"><value>Step {0} will never run because a "Repeat forever" comes before it.</value></data>
+  <data name="WarningZeroDurationLoop" xml:space="preserve"><value>This macro has no Wait, so repeating it forever sends input as fast as possible.</value></data>
+  <data name="WarningMore" xml:space="preserve"><value>(+{0} more)</value></data>
+  <data name="ErrorRepeatCountOutOfRange" xml:space="preserve"><value>Enter 1 to 1,000,000 times.</value></data>
+  <data name="ErrorDurationOutOfRange" xml:space="preserve"><value>Enter 1 to 10,080 minutes (7 days).</value></data>
+  <data name="OpenFailedTitle" xml:space="preserve"><value>Macro can't be opened</value></data>
+  <data name="OpenFailedInvalid" xml:space="preserve"><value>This file isn't a valid Precisio macro. {0}</value></data>
+  <data name="OpenFailedNewer" xml:space="preserve"><value>This file was made by a newer Precisio. Update Precisio to open it.</value></data>
+  <data name="OpenFailedTooLarge" xml:space="preserve"><value>This file is over 64 MB, too large for a macro.</value></data>
+  <data name="SaveFailedTitle" xml:space="preserve"><value>Macro can't be saved</value></data>
+  <data name="UnsavedTitle" xml:space="preserve"><value>Save changes?</value></data>
+  <data name="UnsavedBody" xml:space="preserve"><value>Changes to {0} haven't been saved.</value></data>
+  <data name="MacroFileFilter" xml:space="preserve"><value>Precisio macro (*.precisio)</value></data>
+  <data name="MacroEdit" xml:space="preserve"><value>Edit steps…</value></data>
+  <data name="EditorTitle" xml:space="preserve"><value>Macro Editor</value></data>
+  <data name="EditorUnsaved" xml:space="preserve"><value>unsaved</value></data>
+  <data name="EditorAddStep" xml:space="preserve"><value>Add step</value></data>
+  <data name="EditorDuplicate" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="EditorDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="EditorSteps" xml:space="preserve"><value>Steps</value></data>
+  <data name="EditorSummary" xml:space="preserve"><value>{0} steps · {1} total</value></data>
+  <data name="EditorSummaryForever" xml:space="preserve"><value>{0} steps · forever</value></data>
+  <data name="EditorEmptyTitle" xml:space="preserve"><value>No steps yet</value></data>
+  <data name="EditorEmptyHelp" xml:space="preserve"><value>Press Add step (Ins) to build the macro, or Record here ({0}) to fill it from a recording.</value></data>
+  <data name="EditorEmptyHelpNoHotkey" xml:space="preserve"><value>Press Add step (Ins) to build the macro, or Record here to fill it from a recording.</value></data>
+  <data name="EditorInspectorEmpty" xml:space="preserve"><value>The selected step appears here.</value></data>
+  <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} steps selected</value></data>
+  <data name="EditorSelectionEyebrow" xml:space="preserve"><value>SELECTION</value></data>
+  <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G wraps them in Repeat or Hold while.</value></data>
+  <data name="MenuWrapIn" xml:space="preserve"><value>Wrap in {0}</value></data>
+  <data name="MenuUnwrap" xml:space="preserve"><value>Unwrap</value></data>
+  <data name="EditorTestPlay" xml:space="preserve"><value>Test play</value></data>
+  <data name="MenuFold" xml:space="preserve"><value>Fold</value></data>
+  <data name="MenuUnfold" xml:space="preserve"><value>Unfold</value></data>
+  <data name="RowFolded" xml:space="preserve"><value>folded</value></data>
+  <data name="EditorStepNumber" xml:space="preserve"><value>STEP {0}</value></data>
+  <data name="StepKindClick" xml:space="preserve"><value>Mouse click</value></data>
+  <data name="StepKindScroll" xml:space="preserve"><value>Scroll</value></data>
+  <data name="StepKindMove" xml:space="preserve"><value>Move cursor</value></data>
+  <data name="StepKindKey" xml:space="preserve"><value>Keyboard key</value></data>
+  <data name="StepKindTypeText" xml:space="preserve"><value>Type text</value></data>
+  <data name="StepKindWait" xml:space="preserve"><value>Wait</value></data>
+  <data name="StepKindHoldFor" xml:space="preserve"><value>Hold for</value></data>
+  <data name="StepKindRepeat" xml:space="preserve"><value>Repeat</value></data>
+  <data name="StepKindHoldWhile" xml:space="preserve"><value>Hold while</value></data>
+  <data name="RowClick" xml:space="preserve"><value>{0} click</value></data>
+  <data name="RowButtonLeft" xml:space="preserve"><value>left</value></data>
+  <data name="RowButtonRight" xml:space="preserve"><value>right</value></data>
+  <data name="RowButtonMiddle" xml:space="preserve"><value>middle</value></data>
+  <data name="RowButtonX1" xml:space="preserve"><value>X1</value></data>
+  <data name="RowButtonX2" xml:space="preserve"><value>X2</value></data>
+  <data name="RowOnce" xml:space="preserve"><value>once</value></data>
+  <data name="RowTwice" xml:space="preserve"><value>twice</value></data>
+  <data name="RowButtonDown" xml:space="preserve"><value>down</value></data>
+  <data name="RowButtonUp" xml:space="preserve"><value>up</value></data>
+  <data name="RowAt" xml:space="preserve"><value>at ({0}, {1})</value></data>
+  <data name="RowAtCursor" xml:space="preserve"><value>at the cursor</value></data>
+  <data name="RowScroll" xml:space="preserve"><value>Scroll {0}</value></data>
+  <data name="RowScrollUp" xml:space="preserve"><value>up</value></data>
+  <data name="RowScrollDown" xml:space="preserve"><value>down</value></data>
+  <data name="RowScrollLeft" xml:space="preserve"><value>left</value></data>
+  <data name="RowScrollRight" xml:space="preserve"><value>right</value></data>
+  <data name="RowTicks" xml:space="preserve"><value>{0} ticks</value></data>
+  <data name="RowMoveTo" xml:space="preserve"><value>to ({0}, {1})</value></data>
+  <data name="RowKey" xml:space="preserve"><value>Key {0}</value></data>
+  <data name="RowKeyPress" xml:space="preserve"><value>press</value></data>
+  <data name="RowKeyDown" xml:space="preserve"><value>hold</value></data>
+  <data name="RowKeyUp" xml:space="preserve"><value>release</value></data>
+  <data name="RowHold" xml:space="preserve"><value>Hold {0}</value></data>
+  <data name="RowHoldMouse" xml:space="preserve"><value>{0} click</value></data>
+  <data name="RowHoldFor" xml:space="preserve"><value>for {0}</value></data>
+  <data name="RowRepeatTimes" xml:space="preserve"><value>Repeat {0} times</value></data>
+  <data name="RowRepeatForever" xml:space="preserve"><value>Repeat forever</value></data>
+  <data name="RowHoldWhile" xml:space="preserve"><value>Hold {0} while</value></data>
+  <data name="RowStepCount" xml:space="preserve"><value>{0} steps</value></data>
+  <data name="RowForever" xml:space="preserve"><value>forever</value></data>
+  <data name="RowEndRepeat" xml:space="preserve"><value>end repeat</value></data>
+  <data name="RowEndHold" xml:space="preserve"><value>release {0}</value></data>
+  <data name="DurationMs" xml:space="preserve"><value>ms</value></data>
+  <data name="DurationSeconds" xml:space="preserve"><value>s</value></data>
+  <data name="DurationMinutes" xml:space="preserve"><value>min</value></data>
+  <data name="DurationHours" xml:space="preserve"><value>h</value></data>
+  <data name="DecimalSeparator" xml:space="preserve"><value>.</value></data>
+  <data name="GroupSeparator" xml:space="preserve"><value>,</value></data>
+  <data name="KeyCaptureListening" xml:space="preserve"><value>Waiting for a key…</value></data>
+  <data name="KeyCaptureLabel" xml:space="preserve"><value>Key or combination</value></data>
+  <data name="KeyCaptureHelp" xml:space="preserve"><value>Click the field, then press the key. Precisio hotkeys ({0}) can't be captured here; pick them from the list.</value></data>
+  <data name="KeyCaptureList" xml:space="preserve"><value>Or pick from the list…</value></data>
+  <data name="InspectorHold" xml:space="preserve"><value>What to hold</value></data>
+  <data name="InspectorHoldKeys" xml:space="preserve"><value>Keyboard key</value></data>
+  <data name="InspectorHoldMouse" xml:space="preserve"><value>Mouse button</value></data>
+  <data name="InspectorRepeat" xml:space="preserve"><value>How many times</value></data>
+  <data name="InspectorRepeatCount" xml:space="preserve"><value>A set number</value></data>
+  <data name="InspectorRepeatForever" xml:space="preserve"><value>Until stopped</value></data>
+  <data name="InspectorRounds" xml:space="preserve"><value>Repetitions</value></data>
+  <data name="InspectorRoundsHelp" xml:space="preserve"><value>1 to 1,000,000</value></data>
+  <data name="InspectorDuration" xml:space="preserve"><value>Duration</value></data>
+  <data name="InspectorWaitHelp" xml:space="preserve"><value>0 to 24 hours</value></data>
+  <data name="InspectorHoldHelp" xml:space="preserve"><value>{0} is released afterwards</value></data>
+  <data name="InspectorRepeatSummary" xml:space="preserve"><value>{0} steps inside · {1} per pass · {2} total</value></data>
+  <data name="InspectorText" xml:space="preserve"><value>Text</value></data>
+  <data name="InspectorTextHelp" xml:space="preserve"><value>New lines are sent as Enter.</value></data>
+  <data name="InspectorPosition" xml:space="preserve"><value>Position</value></data>
+  <data name="InspectorPositionCursor" xml:space="preserve"><value>Cursor position at the time</value></data>
+  <data name="InspectorPositionFixed" xml:space="preserve"><value>Fixed coordinates</value></data>
+  <data name="InspectorPick" xml:space="preserve"><value>Pick on screen</value></data>
+  <data name="InspectorAction" xml:space="preserve"><value>Action</value></data>
+  <data name="InspectorClickDown" xml:space="preserve"><value>Hold down</value></data>
+  <data name="InspectorClickUp" xml:space="preserve"><value>Release</value></data>
+  <data name="InspectorKeyPress" xml:space="preserve"><value>Press</value></data>
+  <data name="InspectorKeyDown" xml:space="preserve"><value>Hold</value></data>
+  <data name="InspectorKeyUp" xml:space="preserve"><value>Release</value></data>
+  <data name="InspectorDirection" xml:space="preserve"><value>Direction</value></data>
+  <data name="InspectorScrollUp" xml:space="preserve"><value>Up</value></data>
+  <data name="InspectorScrollDown" xml:space="preserve"><value>Down</value></data>
+  <data name="InspectorScrollLeft" xml:space="preserve"><value>Left</value></data>
+  <data name="InspectorScrollRight" xml:space="preserve"><value>Right</value></data>
+  <data name="InspectorTicks" xml:space="preserve"><value>Number of ticks</value></data>
+  <data name="InspectorTicksHelp" xml:space="preserve"><value>1 to 100</value></data>
+  <data name="InspectorUnit" xml:space="preserve"><value>Unit</value></data>
+  <data name="InspectorX" xml:space="preserve"><value>X</value></data>
+  <data name="InspectorY" xml:space="preserve"><value>Y</value></data>
+  <data name="ButtonX1" xml:space="preserve"><value>X1</value></data>
+  <data name="ButtonX2" xml:space="preserve"><value>X2</value></data>
+  <data name="StepErrorNotANumber" xml:space="preserve"><value>Enter a number.</value></data>
+  <data name="StepErrorDecimalSeparator" xml:space="preserve"><value>Use a period for decimals, without thousands separators.</value></data>
+  <data name="StepErrorDurationTooLong" xml:space="preserve"><value>The duration can be at most 24 hours.</value></data>
+  <data name="StepErrorDurationTooShort" xml:space="preserve"><value>The duration must be at least 1 ms.</value></data>
+  <data name="StepErrorNotAWholeNumber" xml:space="preserve"><value>Enter a whole number.</value></data>
+  <data name="StepErrorTicks" xml:space="preserve"><value>Ticks must be 1 to 100.</value></data>
+  <data name="StepErrorRounds" xml:space="preserve"><value>Repetitions must be 1 to 1,000,000.</value></data>
+  <data name="StepErrorTextEmpty" xml:space="preserve"><value>The text can't be empty.</value></data>
+  <data name="StepErrorTextTooLong" xml:space="preserve"><value>The text can be at most 10,000 characters.</value></data>
+  <data name="RowMoveRun" xml:space="preserve"><value>Move cursor ×{0}</value></data>
+  <data name="Record" xml:space="preserve"><value>Record</value></data>
+  <data name="StatusRecording" xml:space="preserve"><value>Recording</value></data>
+  <data name="RecordingProgress" xml:space="preserve"><value>{0} steps · {1}</value></data>
+  <data name="StopRecordingHint" xml:space="preserve"><value>Stop recording</value></data>
+  <data name="RecordingEmpty" xml:space="preserve"><value>No input was recorded, so the macro didn't change.</value></data>
+  <data name="RecordingFull" xml:space="preserve"><value>Recording stopped by itself at {0} steps: the limit for one recording, so the file can still be opened.</value></data>
+  <data name="RecordingFailedTitle" xml:space="preserve"><value>Recording can't start</value></data>
+  <data name="EditorRecordHere" xml:space="preserve"><value>Record here</value></data>
+  <data name="SettingsAppearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="SettingsTheme" xml:space="preserve"><value>Theme</value></data>
+  <data name="ThemeSystem" xml:space="preserve"><value>Follow Windows</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
+  <data name="SettingsGeneral" xml:space="preserve"><value>General</value></data>
+  <data name="SettingsRestoreDefaults" xml:space="preserve"><value>Restore defaults</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="SettingsSave" xml:space="preserve"><value>Save</value></data>
+  <data name="SettingsSaveFailedTitle" xml:space="preserve"><value>Settings not saved</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>The settings apply until Precisio closes, but can't be saved to {0}.
+
+{1}</value></data>
+  <data name="SettingsLanguage" xml:space="preserve"><value>Language</value></data>
+  <data name="LanguageSystem" xml:space="preserve"><value>Follow Windows ({0})</value></data>
+  <data name="LanguageIndonesian" xml:space="preserve"><value>Bahasa Indonesia</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="ClickCountOne" xml:space="preserve"><value>{0} click</value></data>
+  <data name="MacroMetaOne" xml:space="preserve"><value>{0} step · {1} long</value></data>
+  <data name="MacroMetaForeverOne" xml:space="preserve"><value>{0} step · repeats forever</value></data>
+  <data name="EditorSummaryOne" xml:space="preserve"><value>{0} step · {1} total</value></data>
+  <data name="EditorSummaryForeverOne" xml:space="preserve"><value>{0} step · forever</value></data>
+  <data name="RowTicksOne" xml:space="preserve"><value>{0} tick</value></data>
+  <data name="RowRepeatTimesOne" xml:space="preserve"><value>Repeat {0} time</value></data>
+  <data name="RowStepCountOne" xml:space="preserve"><value>{0} step</value></data>
+  <data name="RecordingProgressOne" xml:space="preserve"><value>{0} step · {1}</value></data>
+  <data name="InspectorRepeatSummaryOne" xml:space="preserve"><value>{0} step inside · {1} per pass · {2} total</value></data>
+</root>

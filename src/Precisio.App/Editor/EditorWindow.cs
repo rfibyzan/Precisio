@@ -99,16 +99,18 @@ internal sealed unsafe partial class EditorWindow : Window
         // Creation order is the Tab order.
         _titleBar = new TitleBar(Handle, TitleButtons.Minimize | TitleButtons.Close, resizable: true, firstId: 50, _ => { });
         _titleBar.ApplyFrame();
-        _add = AddButton(ButtonKind.Primary, Strings.EditorAddStep, "Ins");
-        _record = AddButton(ButtonKind.Outline, Strings.EditorRecordHere, _host.Hotkeys.Record?.ToString());
+        _add = AddButton(ButtonKind.Primary, () => Strings.EditorAddStep, "Ins");
+        _record = AddButton(ButtonKind.Outline, () => _host.IsRecording ? Strings.Stop : Strings.EditorRecordHere,
+            _host.Hotkeys.Record?.ToString());
         _list = StepListView.Create(Handle, _editor, OnSelectionChanged, OpenRowMenu, DropSteps, _palette, _fonts, _dpi);
         _list.EmptyHelp = EmptyHelp();
         CreatePanel();
-        _duplicate = AddButton(ButtonKind.Outline, Strings.EditorDuplicate, "Ctrl+D");
-        _delete = AddButton(ButtonKind.Ghost, Strings.EditorDelete, "Del");
+        _duplicate = AddButton(ButtonKind.Outline, () => Strings.EditorDuplicate, "Ctrl+D");
+        _delete = AddButton(ButtonKind.Ghost, () => Strings.EditorDelete, "Del");
         _delete.Danger = true;
-        _testPlay = AddButton(ButtonKind.Outline, Strings.EditorTestPlay, _host.Hotkeys.Play?.ToString());
-        _save = AddButton(ButtonKind.Secondary, Strings.MacroSave, "Ctrl+S");
+        _testPlay = AddButton(ButtonKind.Outline, () => _host.IsPlaying ? Strings.Stop : Strings.EditorTestPlay,
+            _host.Hotkeys.Play?.ToString());
+        _save = AddButton(ButtonKind.Secondary, () => Strings.MacroSave, "Ctrl+S");
 
         UpdateTitle();
         LoadForm();
@@ -124,11 +126,16 @@ internal sealed unsafe partial class EditorWindow : Window
         }
     }
 
-    private OwnerButton AddButton(ButtonKind kind, string text, string? hint)
+    /// <param name="label">Read now, and again when the language changes; <c>null</c> for a select, whose text is
+    /// its value.</param>
+    /// <param name="accessibleName">The window text screen readers read, when it is not the label.</param>
+    private OwnerButton AddButton(ButtonKind kind, Func<string>? label, string? hint, Func<string>? accessibleName = null)
     {
         int id = 200 + _buttons.Count;
-        HWND hwnd = CreateChild("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
-        var button = new OwnerButton(hwnd, id, kind, text) { Hint = hint };
+        string text = label?.Invoke() ?? string.Empty;
+        HWND hwnd = CreateChild("BUTTON", accessibleName?.Invoke() ?? text,
+            WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
+        var button = new OwnerButton(hwnd, id, kind, text) { Hint = hint, Label = label, AccessibleName = accessibleName };
         _buttons.Add(button);
         return button;
     }
@@ -229,6 +236,39 @@ internal sealed unsafe partial class EditorWindow : Window
         _record.Hint = _host.Hotkeys.Record?.ToString();
         _testPlay.Hint = _host.Hotkeys.Play?.ToString();
         _list.EmptyHelp = EmptyHelp();
+        Layout();
+        RedrawAll();
+    }
+
+    /// <summary>
+    /// Shows every text in the language Pengaturan just chose. The list, the selection and the undo history stay; the
+    /// panel reads the selected step again, so durations take the language's decimal separator.
+    /// </summary>
+    public void ApplyLanguage()
+    {
+        _titleBar!.Relabel();
+        UpdateTitle();
+        foreach (OwnerButton button in _buttons)
+        {
+            button.Relabel();
+        }
+
+        foreach (TextField field in _fields)
+        {
+            field.Relabel();
+        }
+
+        _keyCapture.Relabel();
+
+        // A select's text is its value; emptying it makes the panel write value and name again.
+        foreach (OwnerButton select in new[] { _mouseButtonSelect, _clickActionSelect, _unitSelect })
+        {
+            select.Text = string.Empty;
+        }
+
+        _list.EmptyHelp = EmptyHelp();
+        _list.Refresh();
+        LoadInspector();
         Layout();
         RedrawAll();
     }

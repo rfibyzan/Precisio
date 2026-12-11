@@ -7,6 +7,7 @@ using Precisio.Core.Clicking;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Macros.Editing;
+using Precisio.Core.Settings;
 using Precisio.Core.Windowing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -91,53 +92,57 @@ internal sealed unsafe partial class EditorWindow
     /// <summary>Creates the panel's controls. The order is the Tab order of every panel.</summary>
     private void CreatePanel()
     {
-        _holdSegments = AddSegments(Strings.InspectorHold, Strings.InspectorHoldKeys, Strings.InspectorHoldMouse);
-        _repeatSegments = AddSegments(Strings.InspectorRepeat, Strings.InspectorRepeatCount, Strings.InspectorRepeatForever);
-        _directionSegments = AddSegments(Strings.InspectorDirection,
-            Strings.InspectorScrollUp, Strings.InspectorScrollDown, Strings.InspectorScrollLeft, Strings.InspectorScrollRight);
-        _keyCapture = KeyCaptureField.Create(Handle, KeyCaptureId, Strings.KeyCaptureLabel, OnChordCaptured, _palette, _fonts, _dpi);
+        _holdSegments = AddSegments(() => Strings.InspectorHold, () => Strings.InspectorHoldKeys, () => Strings.InspectorHoldMouse);
+        _repeatSegments = AddSegments(() => Strings.InspectorRepeat,
+            () => Strings.InspectorRepeatCount, () => Strings.InspectorRepeatForever);
+        _directionSegments = AddSegments(() => Strings.InspectorDirection, () => Strings.InspectorScrollUp,
+            () => Strings.InspectorScrollDown, () => Strings.InspectorScrollLeft, () => Strings.InspectorScrollRight);
+        _keyCapture = KeyCaptureField.Create(Handle, KeyCaptureId, () => Strings.KeyCaptureLabel, OnChordCaptured,
+            _palette, _fonts, _dpi);
         _panelControls.Add(_keyCapture.Hwnd);
-        _keyList = AddPanelButton(ButtonKind.Select, Strings.KeyCaptureList);
-        _keyActionSegments = AddSegments(Strings.InspectorAction,
-            Strings.InspectorKeyPress, Strings.InspectorKeyDown, Strings.InspectorKeyUp);
-        _mouseButtonSelect = AddPanelButton(ButtonKind.Select, string.Empty);
-        _clickActionSelect = AddPanelButton(ButtonKind.Select, string.Empty);
-        _ticks = AddPanelField(StepField.Ticks, Strings.InspectorTicks, 3, digitsOnly: true);
-        _positionSegments = AddSegments(Strings.InspectorPosition, Strings.InspectorPositionCursor, Strings.InspectorPositionFixed);
-        _x = AddPanelField(StepField.X, Strings.InspectorX, 11, prefix: Strings.InspectorX);
-        _y = AddPanelField(StepField.Y, Strings.InspectorY, 11, prefix: Strings.InspectorY);
-        _pick = AddPanelButton(ButtonKind.Outline, Strings.InspectorPick);
-        _duration = AddPanelField(StepField.Duration, Strings.InspectorDuration, 24);
-        _unitSelect = AddPanelButton(ButtonKind.Select, string.Empty);
-        _repeatCount = AddPanelField(StepField.RepeatCount, Strings.InspectorRounds, 7, suffix: Strings.SuffixTimes, digitsOnly: true);
-        _text = AddPanelField(StepField.Text, Strings.InspectorText, TypeTextStep.MaxLength, multiline: true);
+        _keyList = AddPanelButton(ButtonKind.Select, () => Strings.KeyCaptureList);
+        _keyActionSegments = AddSegments(() => Strings.InspectorAction,
+            () => Strings.InspectorKeyPress, () => Strings.InspectorKeyDown, () => Strings.InspectorKeyUp);
+        _mouseButtonSelect = AddPanelButton(ButtonKind.Select, label: null);
+        _clickActionSelect = AddPanelButton(ButtonKind.Select, label: null);
+        _ticks = AddPanelField(StepField.Ticks, () => Strings.InspectorTicks, 3, digitsOnly: true);
+        _positionSegments = AddSegments(() => Strings.InspectorPosition,
+            () => Strings.InspectorPositionCursor, () => Strings.InspectorPositionFixed);
+        _x = AddPanelField(StepField.X, () => Strings.InspectorX, 11, prefix: Strings.InspectorX);
+        _y = AddPanelField(StepField.Y, () => Strings.InspectorY, 11, prefix: Strings.InspectorY);
+        _pick = AddPanelButton(ButtonKind.Outline, () => Strings.InspectorPick);
+        _duration = AddPanelField(StepField.Duration, () => Strings.InspectorDuration, 24);
+        _unitSelect = AddPanelButton(ButtonKind.Select, label: null);
+        _repeatCount = AddPanelField(StepField.RepeatCount, () => Strings.InspectorRounds, 7, suffix: () => Strings.SuffixTimes,
+            digitsOnly: true);
+        _text = AddPanelField(StepField.Text, () => Strings.InspectorText, TypeTextStep.MaxLength, multiline: true);
     }
 
-    private OwnerButton AddPanelButton(ButtonKind kind, string text)
+    private OwnerButton AddPanelButton(ButtonKind kind, Func<string>? label, Func<string>? accessibleName = null)
     {
-        OwnerButton button = AddButton(kind, text, hint: null);
+        OwnerButton button = AddButton(kind, label, hint: null, accessibleName);
         _panelControls.Add(button.Hwnd);
         return button;
     }
 
     /// <summary>A segmented choice; each segment's window text carries the label for screen readers.</summary>
-    private OwnerButton[] AddSegments(string label, params string[] texts)
+    private OwnerButton[] AddSegments(Func<string> label, params Func<string>[] texts)
     {
         var segments = new OwnerButton[texts.Length];
         for (int i = 0; i < texts.Length; i++)
         {
-            segments[i] = AddPanelButton(ButtonKind.Segment, texts[i]);
-            PInvoke.SetWindowText(segments[i].Hwnd, label + ": " + texts[i]);
+            Func<string> text = texts[i];
+            segments[i] = AddPanelButton(ButtonKind.Segment, text, () => label() + ": " + text());
         }
 
         return segments;
     }
 
-    private TextField AddPanelField(StepField field, string label, int limit, string? prefix = null, string? suffix = null,
-        bool digitsOnly = false, bool multiline = false)
+    private TextField AddPanelField(StepField field, Func<string> label, int limit, string? prefix = null,
+        Func<string>? suffix = null, bool digitsOnly = false, bool multiline = false)
     {
         // A STATIC right before the EDIT is where screen readers take the field's name from; it is never seen.
-        CreateChild("STATIC", label, default, Handle, StaticId);
+        HWND name = CreateChild("STATIC", label(), default, Handle, StaticId);
 
         int id = FirstFieldId + _fields.Count;
         WINDOW_STYLE style = WINDOW_STYLE.WS_TABSTOP | (multiline
@@ -155,7 +160,7 @@ internal sealed unsafe partial class EditorWindow
             PInvoke.SetWindowSubclass(edit, &MultilineProcedure, 0, 0);
         }
 
-        var textField = new TextField(edit, id, field, label, suffix) { Prefix = prefix };
+        var textField = new TextField(edit, id, field, label, suffix) { Prefix = prefix, NameLabel = name };
         _fields.Add(textField);
         _panelControls.Add(edit);
         return textField;
@@ -668,7 +673,7 @@ internal sealed unsafe partial class EditorWindow
         (string label, string help, TextField field, int fieldWidth, OwnerButton? unit) = step switch
         {
             WaitStep => (Strings.InspectorDuration, Strings.InspectorWaitHelp, _duration, DurationFieldWidth, _unitSelect),
-            HoldForStep hold => (Strings.InspectorDuration, Format(Strings.InspectorHoldHelp, StepText.Target(hold.Target)),
+            HoldForStep hold => (Strings.InspectorDuration, StepText.Capitalize(Format(Strings.InspectorHoldHelp, StepText.Target(hold.Target))),
                 _duration, DurationFieldWidth, _unitSelect),
             ScrollStep => (Strings.InspectorTicks, Strings.InspectorTicksHelp, _ticks, TicksFieldWidth, (OwnerButton?)null),
             _ => (Strings.InspectorRounds, Strings.InspectorRoundsHelp, _repeatCount, RoundsFieldWidth, null),
@@ -758,10 +763,11 @@ internal sealed unsafe partial class EditorWindow
 
     private static string RepeatSummary(RepeatStep repeat)
     {
-        string count = StepText.Group(MacroSummary.CountSteps(repeat.Steps));
+        long stepCount = MacroSummary.CountSteps(repeat.Steps);
+        string count = StepText.Group(stepCount);
         string round = MacroAnalyzer.TotalDurationUs(repeat.Steps) is { } once ? StepText.Duration(once) : Strings.RowForever;
         string total = MacroAnalyzer.TotalDurationUs(StepList.Of(repeat)) is { } all ? StepText.Duration(all) : Strings.RowForever;
-        return Format(Strings.InspectorRepeatSummary, count, round, total);
+        return Format(Plural.Pick(stepCount, Strings.InspectorRepeatSummaryOne, Strings.InspectorRepeatSummary), count, round, total);
     }
 
     private void SetFieldText(TextField field, string text)

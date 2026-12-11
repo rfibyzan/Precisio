@@ -132,10 +132,10 @@ internal sealed unsafe partial class MainWindow : Window
     /// <summary>The auto clicker, a playback or a recording is going on: the tabs and the forms are locked.</summary>
     private bool IsRunning => _session is not null || _macroSession is not null || _recording is not null;
 
-    public static MainWindow Show()
+    /// <param name="settings">From <c>settings.json</c>; their language is already applied (<see cref="Localization"/>).</param>
+    public static MainWindow Show(AppSettings settings)
     {
         RegisterClass(ClassName, ArrowCursor);
-        AppSettings settings = SettingsStorage.Load();
         AppTheme.Choice = settings.Theme;
         var window = new MainWindow(settings);
         window.Create(ClassName, Strings.AppTitle, Style, default,
@@ -339,32 +339,32 @@ internal sealed unsafe partial class MainWindow : Window
     {
         // Creation order is the Tab order; hidden controls drop out of it.
         _creatingPage = null;
-        _tabAutoClicker = AddButton(ButtonKind.Segment, Strings.TabAutoClicker);
-        _tabMacro = AddButton(ButtonKind.Segment, Strings.TabMacro);
+        _tabAutoClicker = AddButton(ButtonKind.Segment, () => Strings.TabAutoClicker);
+        _tabMacro = AddButton(ButtonKind.Segment, () => Strings.TabMacro);
 
         _creatingPage = Page.AutoClicker;
         AutoClickerForm saved = _settings.AutoClicker;
-        _hours = AddField(AutoClickerField.Hours, Strings.Hours, saved.Hours, suffix: null, digitsOnly: true);
-        _minutes = AddField(AutoClickerField.Minutes, Strings.Minutes, saved.Minutes, suffix: null, digitsOnly: true);
-        _seconds = AddField(AutoClickerField.Seconds, Strings.Seconds, saved.Seconds, suffix: null, digitsOnly: true);
-        _milliseconds = AddField(AutoClickerField.Milliseconds, Strings.Milliseconds, saved.Milliseconds, suffix: null, digitsOnly: true);
-        _intervalJitter = AddField(AutoClickerField.IntervalJitter, Strings.IntervalJitter, saved.IntervalJitter, Strings.SuffixPlusMinusMs, digitsOnly: true);
+        _hours = AddField(AutoClickerField.Hours, () => Strings.Hours, saved.Hours, suffix: null, digitsOnly: true);
+        _minutes = AddField(AutoClickerField.Minutes, () => Strings.Minutes, saved.Minutes, suffix: null, digitsOnly: true);
+        _seconds = AddField(AutoClickerField.Seconds, () => Strings.Seconds, saved.Seconds, suffix: null, digitsOnly: true);
+        _milliseconds = AddField(AutoClickerField.Milliseconds, () => Strings.Milliseconds, saved.Milliseconds, suffix: null, digitsOnly: true);
+        _intervalJitter = AddField(AutoClickerField.IntervalJitter, () => Strings.IntervalJitter, saved.IntervalJitter, () => Strings.SuffixPlusMinusMs, digitsOnly: true);
 
-        _buttonSelect = AddButton(ButtonKind.Select, ButtonName(_mouseButton));
-        _clickTypeSelect = AddButton(ButtonKind.Select, ClickTypeName(_clickType));
+        _buttonSelect = AddButton(ButtonKind.Select, () => ButtonName(_mouseButton));
+        _clickTypeSelect = AddButton(ButtonKind.Select, () => ClickTypeName(_clickType));
 
-        _repeatUntilStopped = AddButton(ButtonKind.Radio, Strings.RepeatUntilStopped);
-        _repeatCountMode = AddButton(ButtonKind.Radio, Strings.RepeatCount);
-        _repeatCount = AddField(AutoClickerField.RepeatCount, Strings.RepeatCountField, saved.RepeatCount, Strings.SuffixTimes, digitsOnly: true);
+        _repeatUntilStopped = AddButton(ButtonKind.Radio, () => Strings.RepeatUntilStopped);
+        _repeatCountMode = AddButton(ButtonKind.Radio, () => Strings.RepeatCount);
+        _repeatCount = AddField(AutoClickerField.RepeatCount, () => Strings.RepeatCountField, saved.RepeatCount, () => Strings.SuffixTimes, digitsOnly: true);
 
-        _positionCursor = AddButton(ButtonKind.Radio, Strings.PositionCursor);
-        _positionFixed = AddButton(ButtonKind.Radio, Strings.PositionFixed);
-        _x = AddField(AutoClickerField.X, "X", saved.X, "X", digitsOnly: false);
-        _y = AddField(AutoClickerField.Y, "Y", saved.Y, "Y", digitsOnly: false);
-        _positionJitter = AddField(AutoClickerField.PositionJitter, Strings.PositionJitterField, saved.PositionJitter, Strings.SuffixPlusMinusPx, digitsOnly: true);
-        _pick = AddButton(ButtonKind.Outline, Strings.Pick);
+        _positionCursor = AddButton(ButtonKind.Radio, () => Strings.PositionCursor);
+        _positionFixed = AddButton(ButtonKind.Radio, () => Strings.PositionFixed);
+        _x = AddField(AutoClickerField.X, () => "X", saved.X, () => "X", digitsOnly: false);
+        _y = AddField(AutoClickerField.Y, () => "Y", saved.Y, () => "Y", digitsOnly: false);
+        _positionJitter = AddField(AutoClickerField.PositionJitter, () => Strings.PositionJitterField, saved.PositionJitter, () => Strings.SuffixPlusMinusPx, digitsOnly: true);
+        _pick = AddButton(ButtonKind.Outline, () => Strings.Pick);
 
-        _start = AddButton(ButtonKind.Primary, Strings.Start);
+        _start = AddButton(ButtonKind.Primary, () => Strings.Start);
         _start.Hint = _bindings.StartStop?.ToString();
         SyncChoiceButtons();
 
@@ -373,16 +373,18 @@ internal sealed unsafe partial class MainWindow : Window
         ShowPage(_settings.Tab == AppTab.Macro ? Page.Macro : Page.AutoClicker);
     }
 
-    private OwnerButton AddButton(ButtonKind kind, string text)
+    /// <param name="label">Read now, and again when the language changes.</param>
+    private OwnerButton AddButton(ButtonKind kind, Func<string> label)
     {
         int id = 100 + _buttons.Count + _fields.Count;
+        string text = label();
         HWND hwnd = CreateChild("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
-        var button = new OwnerButton(hwnd, id, kind, text) { Page = _creatingPage };
+        var button = new OwnerButton(hwnd, id, kind, text) { Page = _creatingPage, Label = label };
         _buttons.Add(button);
         return button;
     }
 
-    private TextField AddField(Enum field, string name, string text, string? suffix, bool digitsOnly)
+    private TextField AddField(Enum field, Func<string> name, string text, Func<string>? suffix, bool digitsOnly)
     {
         int id = 100 + _buttons.Count + _fields.Count;
         var style = WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.ES_AUTOHSCROLL;
@@ -589,7 +591,7 @@ internal sealed unsafe partial class MainWindow : Window
         {
             FieldError first = result.Errors[0];
             RevealFromTray(activate: false); // Started by a hotkey from the tray: the error must be seen.
-            _message = new Message(ErrorText(first), Tone.Error);
+            _message = new Message(() => ErrorText(first), Tone.Error);
             Layout(resizeWindow: true);
             RedrawAll();
             PInvoke.SetFocus(_fields.First(f => f.Field.Equals(first.Field)).Edit);
@@ -848,7 +850,7 @@ internal sealed unsafe partial class MainWindow : Window
         // Like a dialog: this window waits, and hotkeys start nothing meanwhile (the emergency stop still works).
         _modalDepth++;
         PInvoke.EnableWindow(Handle, false);
-        var current = new SettingsChoice(AppTheme.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
+        var current = new SettingsChoice(AppTheme.Choice, Localization.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
         SettingsWindow.Open(Handle, current, ApplySettings, SetCaptureTarget, () =>
         {
             SetCaptureTarget(null);
@@ -876,7 +878,7 @@ internal sealed unsafe partial class MainWindow : Window
 
     private void ApplySettings(SettingsChoice choice)
     {
-        (ThemeChoice theme, bool alwaysOnTop, bool minimizeToTray, HotkeyBindings hotkeys) = choice;
+        (ThemeChoice theme, LanguageChoice language, bool alwaysOnTop, bool minimizeToTray, HotkeyBindings hotkeys) = choice;
         _minimizeToTray = minimizeToTray;
         _titleBar!.MinimizesToTray = minimizeToTray;
         if (hotkeys != _bindings)
@@ -889,6 +891,15 @@ internal sealed unsafe partial class MainWindow : Window
             AppTheme.Choice = theme;
             ApplyTheme();
             EditorWindow.Current?.ApplyTheme();
+        }
+
+        // Ikuti Windows may give another language than at start, even when the choice is the same.
+        AppLanguage shown = Localization.Language;
+        Localization.Apply(language);
+        if (Localization.Language != shown)
+        {
+            ApplyLanguage();
+            EditorWindow.Current?.ApplyLanguage();
         }
 
         if (alwaysOnTop != _alwaysOnTop)
@@ -937,10 +948,30 @@ internal sealed unsafe partial class MainWindow : Window
             if (chord is not null && HotkeyProbe.IsTakenElsewhere(Handle, chord))
             {
                 _message = _sharedHotkeyWarning =
-                    new Message(string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
+                    new Message(() => string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Shows every text in <see cref="Localization.Language"/>: the controls read their labels again, and what is
+    /// painted reads <see cref="Strings"/> at each paint. Nothing runs meanwhile: Pengaturan was open.
+    /// </summary>
+    private void ApplyLanguage()
+    {
+        _titleBar!.Title = Strings.AppTitle;
+        _titleBar.Relabel();
+        PInvoke.SetWindowText(Handle, Strings.AppTitle);
+        foreach (OwnerButton button in _buttons)
+        {
+            button.Relabel();
+        }
+
+        UpdateMacroWarning();
+        _tray?.Refresh();
+        Layout(resizeWindow: true);
+        RedrawAll();
     }
 
     private void ApplyTheme()
@@ -957,6 +988,7 @@ internal sealed unsafe partial class MainWindow : Window
         return new AppSettings
         {
             Theme = AppTheme.Choice,
+            Language = Localization.Choice,
             AlwaysOnTop = _alwaysOnTop,
             MinimizeToTray = _minimizeToTray,
             Tab = _page == Page.Macro ? AppTab.Macro : AppTab.AutoClicker,
@@ -1073,5 +1105,6 @@ internal sealed unsafe partial class MainWindow : Window
             _fields.First(f => f.Field.Equals(error.Field)).Name),
     };
 
-    private sealed record Message(string Text, Tone Tone);
+    /// <param name="Text">Read at each layout and paint, so the message follows the language.</param>
+    private sealed record Message(Func<string> Text, Tone Tone);
 }

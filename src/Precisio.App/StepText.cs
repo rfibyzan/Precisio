@@ -3,6 +3,7 @@ using Precisio.App.Resources;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Macros.Editing;
+using Precisio.Core.Settings;
 
 namespace Precisio.App;
 
@@ -13,6 +14,9 @@ internal static class StepText
     private const int TypedTextPreview = 200;
 
     private static DurationUnits? s_units;
+
+    /// <summary>Drops the units read from <see cref="Strings"/>, after the language changed.</summary>
+    public static void ResetUnits() => s_units = null;
 
     public static DurationUnits Units => s_units ??= new DurationUnits(
         Strings.DurationMs, Strings.DurationSeconds, Strings.DurationMinutes, Strings.DurationHours,
@@ -32,7 +36,7 @@ internal static class StepText
             return Format(Strings.RowMoveRun, Group(run.Moves));
         }
 
-        return row.Step switch
+        return Capitalize(row.Step switch
         {
             WaitStep => Strings.StepKindWait,
             ClickStep click => Format(Strings.RowClick, Button(click.Button)),
@@ -42,12 +46,19 @@ internal static class StepText
             KeyStep key => Format(Strings.RowKey, key.Keys),
             HoldForStep hold => Format(Strings.RowHold, Target(hold.Target)),
             TypeTextStep => Strings.StepKindTypeText,
-            RepeatStep { Count: { } count } => Format(Strings.RowRepeatTimes, Group(count)),
+            RepeatStep { Count: { } count } => Format(Plural.Pick(count, Strings.RowRepeatTimesOne, Strings.RowRepeatTimes), Group(count)),
             RepeatStep => Strings.RowRepeatForever,
             HoldWhileStep hold => Format(Strings.RowHoldWhile, Target(hold.Target)),
             _ => row.Step.GetType().Name,
-        };
+        });
     }
+
+    /// <summary>
+    /// Upper-cases the first letter. English puts the mouse button first ("Left click"), and the button's name is
+    /// lower case because it also goes inside sentences ("Hold left click").
+    /// </summary>
+    public static string Capitalize(string text) =>
+        text.Length == 0 || char.IsUpper(text[0]) ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <returns>The second line, or <c>null</c> for a one-line row.</returns>
     public static string? Subtitle(StepRow row)
@@ -59,7 +70,7 @@ internal static class StepText
 
         if (row is { IsFolded: true, Run: { } run })
         {
-            return Format(Strings.RowStepCount, Group(run.Length));
+            return Steps(run.Length);
         }
 
         return row.Step switch
@@ -67,7 +78,8 @@ internal static class StepText
             ClickStep click => (click.Count == 2 ? Strings.RowTwice : Strings.RowOnce) + " " + Position(click.At),
             MouseButtonStep button => (button.Action == ButtonAction.Down ? Strings.RowButtonDown : Strings.RowButtonUp)
                 + " " + Position(button.At),
-            ScrollStep scroll => Format(Strings.RowTicks, Group(scroll.Ticks)) + " " + Position(scroll.At),
+            ScrollStep scroll => Format(Plural.Pick(scroll.Ticks, Strings.RowTicksOne, Strings.RowTicks), Group(scroll.Ticks))
+                + " " + Position(scroll.At),
             MoveStep move => Format(Strings.RowMoveTo, Coordinate(move.To.X), Coordinate(move.To.Y)),
             KeyStep key => key.Action switch
             {
@@ -77,7 +89,7 @@ internal static class StepText
             },
             HoldForStep hold => Format(Strings.RowHoldFor, Duration(hold.DurationUs)),
             TypeTextStep type => Quote(type.Text),
-            BlockStep block => Format(Strings.RowStepCount, Group(MacroSummary.CountSteps(block.Steps))),
+            BlockStep block => Steps(MacroSummary.CountSteps(block.Steps)),
             _ => null,
         };
     }
@@ -125,11 +137,15 @@ internal static class StepText
     /// <summary>"7 langkah · total 12 dtk", or "7 langkah · terus".</summary>
     public static string Summary(StepList steps)
     {
-        string count = Group(MacroSummary.CountSteps(steps));
+        long stepCount = MacroSummary.CountSteps(steps);
+        string count = Group(stepCount);
         return MacroAnalyzer.TotalDurationUs(steps) is { } total
-            ? Format(Strings.EditorSummary, count, Duration(total))
-            : Format(Strings.EditorSummaryForever, count);
+            ? Format(Plural.Pick(stepCount, Strings.EditorSummaryOne, Strings.EditorSummary), count, Duration(total))
+            : Format(Plural.Pick(stepCount, Strings.EditorSummaryForeverOne, Strings.EditorSummaryForever), count);
     }
+
+    /// <summary>"7 langkah", "1 step".</summary>
+    private static string Steps(long count) => Format(Plural.Pick(count, Strings.RowStepCountOne, Strings.RowStepCount), Group(count));
 
     public static string Duration(long microseconds) => MacroSummary.FormatDuration(microseconds, Units);
 

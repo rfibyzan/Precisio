@@ -28,6 +28,8 @@ public sealed record AppSettings
 
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    public LanguageChoice Language { get; init; } = LanguageChoice.System;
+
     public bool AlwaysOnTop { get; init; }
 
     /// <summary>Minimizing the main window hides it in the notification area instead of the taskbar.</summary>

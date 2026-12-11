@@ -434,15 +434,28 @@ internal sealed unsafe class TitleBar
         }
     }
 
+    /// <summary>Names every button again, after the language changed; the owner sets <see cref="Title"/> itself.</summary>
+    public void Relabel()
+    {
+        foreach ((TitleButtons kind, HWND hwnd, _) in _buttons)
+        {
+            SetName(hwnd, Name(kind));
+        }
+
+        Invalidate();
+    }
+
+    private string Name(TitleButtons kind) => kind switch
+    {
+        TitleButtons.Settings => Strings.TitleSettings,
+        TitleButtons.Pin => PinName(),
+        TitleButtons.Minimize => MinimizeName(),
+        _ => Strings.TitleClose,
+    };
+
     private void AddButton(TitleButtons kind, int id)
     {
-        string name = kind switch
-        {
-            TitleButtons.Settings => Strings.TitleSettings,
-            TitleButtons.Pin => PinName(),
-            TitleButtons.Minimize => MinimizeName(),
-            _ => Strings.TitleClose,
-        };
+        string name = Name(kind);
 
         HWND hwnd;
         fixed (char* className = "BUTTON")

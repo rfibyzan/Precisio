@@ -13,8 +13,8 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Precisio.App;
 
 /// <summary>
-/// Pengaturan, after "Pengaturan (ID)" in docs/design/Precisio-UI.figcraft, with only the settings that work so far:
-/// hotkeys, theme and always on top. Nothing changes until Simpan. Its owner stays disabled while it is open.
+/// Pengaturan, after "Pengaturan (ID)" in docs/design/Precisio-UI.figcraft: hotkeys, theme, language, always on top
+/// and minimize to tray. Nothing changes until Simpan. Its owner stays disabled while it is open.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class SettingsWindow : Window
@@ -33,6 +33,9 @@ internal sealed unsafe class SettingsWindow : Window
 
     private static readonly ThemeChoice[] s_themes = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
 
+    private static readonly LanguageChoice[] s_languages =
+        [LanguageChoice.System, LanguageChoice.Indonesian, LanguageChoice.English];
+
     private readonly HWND _owner;
     private readonly Action<SettingsChoice> _onSave;
     private readonly Action<HWND?> _setCapture;
@@ -45,6 +48,7 @@ internal sealed unsafe class SettingsWindow : Window
     private readonly Dictionary<HotkeyAction, (string Text, FieldTone Tone)> _hotkeyMessages = [];
     private HotkeyBindings _hotkeys;
     private OwnerButton[] _themeButtons = [];
+    private OwnerButton _languageSelect = null!;
     private OwnerButton _alwaysOnTop = null!;
     private OwnerButton _minimizeToTray = null!;
     private OwnerButton _restore = null!;
@@ -55,6 +59,7 @@ internal sealed unsafe class SettingsWindow : Window
     private Fonts _fonts = null!;
     private uint _dpi;
     private ThemeChoice _theme;
+    private LanguageChoice _language;
     private RECT _themeTrack;
     private RECT _separator;
     private RECT _hotkeySeparator;
@@ -67,6 +72,7 @@ internal sealed unsafe class SettingsWindow : Window
     {
         _owner = owner;
         _theme = current.Theme;
+        _language = current.Language;
         _initialAlwaysOnTop = current.AlwaysOnTop;
         _initialMinimizeToTray = current.MinimizeToTray;
         _hotkeys = current.Hotkeys;
@@ -141,6 +147,7 @@ internal sealed unsafe class SettingsWindow : Window
             AddButton(ButtonKind.Segment, Strings.ThemeLight, 0),
             AddButton(ButtonKind.Segment, Strings.ThemeDark, 0),
         ];
+        _languageSelect = AddButton(ButtonKind.Select, string.Empty, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _alwaysOnTop = AddButton(ButtonKind.Checkbox, Strings.AlwaysOnTop, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _alwaysOnTop.Checked = _initialAlwaysOnTop;
         _minimizeToTray = AddButton(ButtonKind.Checkbox, Strings.MinimizeToTray, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
@@ -149,6 +156,7 @@ internal sealed unsafe class SettingsWindow : Window
         _cancel = AddButton(ButtonKind.Outline, Strings.Cancel, WINDOW_STYLE.WS_TABSTOP);
         _save = AddButton(ButtonKind.Primary, Strings.SettingsSave, WINDOW_STYLE.WS_TABSTOP);
         SyncTheme();
+        SyncLanguage();
         CheckHotkeys();
 
         Layout();
@@ -348,7 +356,26 @@ internal sealed unsafe class SettingsWindow : Window
             return;
         }
 
-        if (button == _alwaysOnTop || button == _minimizeToTray)
+        if (button == _languageSelect)
+        {
+            // A plain array, not LINQ over the enum: that alone costs Native AOT some 30 KB of generic code.
+            var names = new string?[s_languages.Length];
+            var chosen = new bool[s_languages.Length];
+            for (int i = 0; i < s_languages.Length; i++)
+            {
+                names[i] = LanguageName(s_languages[i]);
+                chosen[i] = s_languages[i] == _language;
+            }
+
+            // The owner already waits (its modal depth is up), so the menu needs no more than its own loop.
+            int index = PopupChoice.ChooseIndex(Handle, _languageSelect.Hwnd, names, chosen, _dpi, show => show());
+            if (index >= 0)
+            {
+                _language = s_languages[index];
+                SyncLanguage();
+            }
+        }
+        else if (button == _alwaysOnTop || button == _minimizeToTray)
         {
             button.Checked = !button.Checked;
             PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
@@ -356,6 +383,7 @@ internal sealed unsafe class SettingsWindow : Window
         else if (button == _restore)
         {
             _theme = AppSettings.Default.Theme;
+            _language = AppSettings.Default.Language;
             _alwaysOnTop.Checked = AppSettings.Default.AlwaysOnTop;
             _minimizeToTray.Checked = AppSettings.Default.MinimizeToTray;
             _hotkeys = AppSettings.Default.Hotkeys;
@@ -365,6 +393,7 @@ internal sealed unsafe class SettingsWindow : Window
             }
 
             SyncTheme();
+            SyncLanguage();
             CheckHotkeys();
             Layout();
             RedrawAll();
@@ -386,7 +415,7 @@ internal sealed unsafe class SettingsWindow : Window
             return; // Enter in a field while Simpan is disabled.
         }
 
-        var choice = new SettingsChoice(_theme, _alwaysOnTop.Checked, _minimizeToTray.Checked, _hotkeys);
+        var choice = new SettingsChoice(_theme, _language, _alwaysOnTop.Checked, _minimizeToTray.Checked, _hotkeys);
         Close();
         _onSave(choice);
     }
@@ -421,6 +450,24 @@ internal sealed unsafe class SettingsWindow : Window
             PInvoke.SetWindowLongPtr(button.Hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE, style);
             PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
         }
+    }
+
+    /// <summary>Ikuti Windows names the language it gives now; each language is named in itself.</summary>
+    private static string LanguageName(LanguageChoice language) => language switch
+    {
+        LanguageChoice.Indonesian => Strings.LanguageIndonesian,
+        LanguageChoice.English => Strings.LanguageEnglish,
+        _ => Format(Strings.LanguageSystem, Localization.WindowsLanguage == AppLanguage.Indonesian
+            ? Strings.LanguageIndonesian
+            : Strings.LanguageEnglish),
+    };
+
+    /// <summary>The select paints the choice; its window text, which screen readers read, also names the field.</summary>
+    private void SyncLanguage()
+    {
+        _languageSelect.Text = LanguageName(_language);
+        PInvoke.SetWindowText(_languageSelect.Hwnd, Strings.SettingsLanguage + ": " + _languageSelect.Text);
+        PInvoke.InvalidateRect(_languageSelect.Hwnd, (RECT*)null, false);
     }
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
@@ -490,6 +537,10 @@ internal sealed unsafe class SettingsWindow : Window
             Place(_themeButtons[i].Hwnd, Rect(left + S(3) + i * segment, y + S(3), segment, S(30)));
         }
 
+        y += S(36) + S(16);
+        _texts.Add((Strings.SettingsLanguage, Rect(left, y, width, S(16)), TextStyle.Label));
+        y += S(16) + S(6);
+        Place(_languageSelect.Hwnd, Rect(left, y, width, S(36)));
         y += S(36) + S(20);
         _separator = Rect(left, y, width, Math.Max(1, S(1)));
         y += S(1) + S(20);

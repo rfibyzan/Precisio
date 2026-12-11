@@ -76,7 +76,7 @@ internal sealed unsafe partial class MainWindow
         _messageBanner = default;
         if (_message is { } message)
         {
-            int height = BannerHeight(message.Text, width, ref measure);
+            int height = BannerHeight(message.Text(), width, ref measure);
             _messageBanner = Rect(left, y, width, height);
             y += height + S(12);
         }

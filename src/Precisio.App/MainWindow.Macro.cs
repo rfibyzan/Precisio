@@ -7,6 +7,7 @@ using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Macros.Files;
 using Precisio.Core.Recording;
+using Precisio.Core.Settings;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -56,22 +57,22 @@ internal sealed unsafe partial class MainWindow : IEditorHost
 
     private void CreateMacroControls()
     {
-        _macroNew = AddButton(ButtonKind.Outline, Strings.MacroNew);
-        _macroOpen = AddButton(ButtonKind.Outline, Strings.MacroOpen);
-        _macroSave = AddButton(ButtonKind.Outline, Strings.MacroSave);
-        _macroEdit = AddButton(ButtonKind.Outline, Strings.MacroEdit);
+        _macroNew = AddButton(ButtonKind.Outline, () => Strings.MacroNew);
+        _macroOpen = AddButton(ButtonKind.Outline, () => Strings.MacroOpen);
+        _macroSave = AddButton(ButtonKind.Outline, () => Strings.MacroSave);
+        _macroEdit = AddButton(ButtonKind.Outline, () => Strings.MacroEdit);
 
-        _speedButtons = MacroPlaybackForm.SpeedPresets.Select(speed => AddButton(ButtonKind.Segment, SpeedText(speed))).ToArray();
+        _speedButtons = MacroPlaybackForm.SpeedPresets.Select(speed => AddButton(ButtonKind.Segment, () => SpeedText(speed))).ToArray();
 
-        _playCountMode = AddButton(ButtonKind.Radio, Strings.PlaybackCount);
-        _playCount = AddField(PlaybackField.RepeatCount, Strings.PlaybackCount, _settings.Playback.RepeatCount, Strings.SuffixTimes, digitsOnly: true);
-        _playForeverMode = AddButton(ButtonKind.Radio, Strings.PlaybackForever);
-        _playForMode = AddButton(ButtonKind.Radio, Strings.PlaybackFor);
-        _playMinutes = AddField(PlaybackField.DurationMinutes, Strings.PlaybackFor, _settings.Playback.DurationMinutes, Strings.SuffixMinutes, digitsOnly: true);
+        _playCountMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackCount);
+        _playCount = AddField(PlaybackField.RepeatCount, () => Strings.PlaybackCount, _settings.Playback.RepeatCount, () => Strings.SuffixTimes, digitsOnly: true);
+        _playForeverMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackForever);
+        _playForMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackFor);
+        _playMinutes = AddField(PlaybackField.DurationMinutes, () => Strings.PlaybackFor, _settings.Playback.DurationMinutes, () => Strings.SuffixMinutes, digitsOnly: true);
 
-        _record = AddButton(ButtonKind.Outline, Strings.Record);
+        _record = AddButton(ButtonKind.Outline, () => Strings.Record);
         _record.Hint = _bindings.Record?.ToString();
-        _play = AddButton(ButtonKind.Primary, Strings.Play);
+        _play = AddButton(ButtonKind.Primary, () => Strings.Play);
         _play.Hint = _bindings.Play?.ToString();
         SyncMacroChoices();
     }
@@ -198,7 +199,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         if (result.Options is not { } options)
         {
             PlaybackFieldError first = result.Errors[0];
-            _message = new Message(PlaybackErrorText(first), Tone.Error);
+            _message = new Message(() => PlaybackErrorText(first), Tone.Error);
             Layout(resizeWindow: true);
             RedrawAll();
             PInvoke.SetFocus(_fields.First(f => f.Field.Equals(first.Field)).Edit);
@@ -300,12 +301,12 @@ internal sealed unsafe partial class MainWindow : IEditorHost
 
         if (steps.Count == 0)
         {
-            _message = new Message(Strings.RecordingEmpty, Tone.Warning);
+            _message = new Message(() => Strings.RecordingEmpty, Tone.Warning);
         }
         else
         {
             _message = session.IsFull
-                ? new Message(string.Format(CultureInfo.CurrentCulture, Strings.RecordingFull, GroupThousands(MacroRecorder.MaxSteps)), Tone.Warning)
+                ? new Message(() => string.Format(CultureInfo.CurrentCulture, Strings.RecordingFull, GroupThousands(MacroRecorder.MaxSteps)), Tone.Warning)
                 : null;
             if (_recordIntoEditor && EditorWindow.Current is { } editor)
             {
@@ -555,7 +556,8 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         if (_recording is { } recording)
         {
             TimeSpan elapsed = recording.Elapsed;
-            return string.Format(CultureInfo.InvariantCulture, Strings.RecordingProgress, GroupThousands(recording.StepCount),
+            return string.Format(CultureInfo.InvariantCulture,
+                Plural.Pick(recording.StepCount, Strings.RecordingProgressOne, Strings.RecordingProgress), GroupThousands(recording.StepCount),
                 $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
         }
 
@@ -589,10 +591,13 @@ internal sealed unsafe partial class MainWindow : IEditorHost
                 : Strings.MacroNoneHelpNoHotkey;
         }
 
-        string count = GroupThousands(MacroSummary.CountSteps(steps));
+        long stepCount = MacroSummary.CountSteps(steps);
+        string count = GroupThousands(stepCount);
         return MacroAnalyzer.TotalDurationUs(steps) is { } duration
-            ? string.Format(CultureInfo.InvariantCulture, Strings.MacroMeta, count, MacroSummary.FormatClock(duration))
-            : string.Format(CultureInfo.InvariantCulture, Strings.MacroMetaForever, count);
+            ? string.Format(CultureInfo.InvariantCulture, Plural.Pick(stepCount, Strings.MacroMetaOne, Strings.MacroMeta),
+                count, MacroSummary.FormatClock(duration))
+            : string.Format(CultureInfo.InvariantCulture, Plural.Pick(stepCount, Strings.MacroMetaForeverOne, Strings.MacroMetaForever),
+                count);
     }
 
     private string MacroTitleText() =>
@@ -609,10 +614,6 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     /// <summary>"0.25x", as the design writes the speeds.</summary>
     private static string SpeedText(double speed) => speed.ToString(CultureInfo.InvariantCulture) + "x";
 
-    /// <summary>
-    /// Indonesian groups thousands with a dot. Formatting is culture-invariant in this build (Native AOT,
-    /// InvariantGlobalization), so group by hand.
-    /// </summary>
-    private static string GroupThousands(long value) =>
-        value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.');
+    /// <summary>Groups thousands with the language's separator: "1.284" or "1,284".</summary>
+    private static string GroupThousands(long value) => StepText.Group(value);
 }

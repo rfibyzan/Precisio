@@ -11,6 +11,8 @@ internal sealed class SettingsDto
 
     public string? Theme { get; set; }
 
+    public string? Language { get; set; }
+
     public bool? AlwaysOnTop { get; set; }
 
     public bool? MinimizeToTray { get; set; }

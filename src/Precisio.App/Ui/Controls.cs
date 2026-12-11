@@ -33,7 +33,7 @@ internal enum ButtonKind
 }
 
 /// <summary>A native BUTTON with <c>BS_OWNERDRAW</c>: Windows handles focus, keys and accessibility; we paint it.</summary>
-internal sealed class OwnerButton(HWND hwnd, int id, ButtonKind kind, string text)
+internal sealed unsafe class OwnerButton(HWND hwnd, int id, ButtonKind kind, string text)
 {
     public HWND Hwnd { get; } = hwnd;
 
@@ -42,6 +42,12 @@ internal sealed class OwnerButton(HWND hwnd, int id, ButtonKind kind, string tex
     public ButtonKind Kind { get; } = kind;
 
     public string Text { get; set; } = text;
+
+    /// <summary>Where <see cref="Text"/> comes from, read again by <see cref="Relabel"/> when the language changes.</summary>
+    public Func<string>? Label { get; init; }
+
+    /// <summary>The name screen readers hear, when it is not <see cref="Text"/> (a segment named with its group).</summary>
+    public Func<string>? AccessibleName { get; init; }
 
     /// <summary>Keyboard shortcut shown after the label, such as "F6".</summary>
     public string? Hint { get; set; }
@@ -54,10 +60,25 @@ internal sealed class OwnerButton(HWND hwnd, int id, ButtonKind kind, string tex
 
     /// <summary>Draw a primary button in the destructive colour (Stop).</summary>
     public bool Danger { get; set; }
+
+    /// <summary>Reads <see cref="Label"/> and <see cref="AccessibleName"/> again, after the language changed.</summary>
+    public void Relabel()
+    {
+        if (Label is not null)
+        {
+            Text = Label();
+        }
+
+        if (Label is not null || AccessibleName is not null)
+        {
+            PInvoke.SetWindowText(Hwnd, AccessibleName?.Invoke() ?? Text); // Screen readers read the window text.
+            PInvoke.InvalidateRect(Hwnd, (RECT*)null, false);
+        }
+    }
 }
 
 /// <summary>A native EDIT inside a frame the main window paints, with an optional unit after the value.</summary>
-internal sealed unsafe class TextField(HWND edit, int id, Enum field, string name, string? suffix)
+internal sealed unsafe class TextField(HWND edit, int id, Enum field, Func<string> name, Func<string>? suffix)
 {
     public HWND Edit { get; } = edit;
 
@@ -69,13 +90,25 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, string nam
     /// <summary>The tab this control belongs to, or <c>null</c> for one shown on every tab.</summary>
     public Page? Page { get; init; }
 
-    /// <summary>What the field is called in error messages.</summary>
-    public string Name { get; } = name;
+    /// <summary>What the field is called in error messages, in the language shown now.</summary>
+    public string Name => name();
 
-    public string? Suffix { get; } = suffix;
+    public string? Suffix => suffix?.Invoke();
 
     /// <summary>Text painted inside the frame before the value, such as "X".</summary>
     public string? Prefix { get; init; }
+
+    /// <summary>The hidden STATIC screen readers take the field's name from, if it has one.</summary>
+    public HWND NameLabel { get; init; }
+
+    /// <summary>Writes the name into <see cref="NameLabel"/> again, after the language changed.</summary>
+    public void Relabel()
+    {
+        if (!NameLabel.IsNull)
+        {
+            PInvoke.SetWindowText(NameLabel, Name);
+        }
+    }
 
     /// <summary>The painted frame, in the main window's client coordinates.</summary>
     public RECT Frame { get; set; }

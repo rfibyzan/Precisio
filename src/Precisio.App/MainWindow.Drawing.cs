@@ -1,6 +1,7 @@
 using System.Globalization;
 using Precisio.App.Resources;
 using Precisio.App.Ui;
+using Precisio.Core.Settings;
 using Precisio.Core.Input;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -152,7 +153,7 @@ internal sealed unsafe partial class MainWindow
         _messageBanner = default;
         if (_message is { } message)
         {
-            int height = BannerHeight(message.Text, width, ref measure);
+            int height = BannerHeight(message.Text(), width, ref measure);
             _messageBanner = Rect(left, y, width, height);
             y += height + S(12);
         }
@@ -277,7 +278,7 @@ internal sealed unsafe partial class MainWindow
 
         if (_message is { } message)
         {
-            PaintBanner(ref canvas, _messageBanner, message.Text, message.Tone);
+            PaintBanner(ref canvas, _messageBanner, message.Text(), message.Tone);
         }
 
         PaintStatus(ref canvas, _statusRect);
@@ -363,7 +364,8 @@ internal sealed unsafe partial class MainWindow
         ClickerSession? session = _session ?? _lastSession;
         int clicks = session?.Clicks ?? 0;
 
-        string text = string.Format(CultureInfo.InvariantCulture, Strings.ClickCount, GroupThousands(clicks));
+        string text = string.Format(CultureInfo.InvariantCulture, Plural.Pick(clicks, Strings.ClickCountOne, Strings.ClickCount),
+            GroupThousands(clicks));
         if (session is not null)
         {
             TimeSpan elapsed = session.Elapsed;

@@ -177,3 +177,4 @@ GdipGetImageGraphicsContext
 GdipCreateHICONFromBitmap
 GdipDisposeImage
 WINDOWPOS
+GetUserPreferredUILanguages

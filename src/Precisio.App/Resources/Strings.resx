@@ -261,4 +261,18 @@
   <data name="SettingsSaveFailed" xml:space="preserve"><value>Pengaturan berlaku sampai Precisio ditutup, tapi tidak bisa disimpan ke {0}.
 
 {1}</value></data>
+  <data name="SettingsLanguage" xml:space="preserve"><value>Bahasa</value></data>
+  <data name="LanguageSystem" xml:space="preserve"><value>Ikuti Windows ({0})</value></data>
+  <data name="LanguageIndonesian" xml:space="preserve"><value>Bahasa Indonesia</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="ClickCountOne" xml:space="preserve"><value>{0} klik</value></data>
+  <data name="MacroMetaOne" xml:space="preserve"><value>{0} langkah · durasi {1}</value></data>
+  <data name="MacroMetaForeverOne" xml:space="preserve"><value>{0} langkah · berulang terus</value></data>
+  <data name="EditorSummaryOne" xml:space="preserve"><value>{0} langkah · total {1}</value></data>
+  <data name="EditorSummaryForeverOne" xml:space="preserve"><value>{0} langkah · terus</value></data>
+  <data name="RowTicksOne" xml:space="preserve"><value>{0} tik</value></data>
+  <data name="RowRepeatTimesOne" xml:space="preserve"><value>Ulangi {0} kali</value></data>
+  <data name="RowStepCountOne" xml:space="preserve"><value>{0} langkah</value></data>
+  <data name="RecordingProgressOne" xml:space="preserve"><value>{0} langkah · {1}</value></data>
+  <data name="InspectorRepeatSummaryOne" xml:space="preserve"><value>Isi blok {0} langkah · satu putaran {1} · total {2}</value></data>
 </root>

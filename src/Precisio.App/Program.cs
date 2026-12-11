@@ -2,6 +2,7 @@ using Precisio.App.Resources;
 using Precisio.App.Editor;
 using Precisio.App.Ui;
 using Precisio.Core.Input;
+using Precisio.Core.Settings;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.HiDpi;
@@ -14,6 +15,9 @@ internal static unsafe class Program
     [STAThread]
     private static int Main()
     {
+        // The language first: every message below, even the one about the Windows version, is in it.
+        AppSettings settings = SettingsStorage.Load();
+        Localization.Apply(settings.Language);
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
         {
             PInvoke.MessageBox(default, Strings.RequiresWindows10, Strings.AppTitle, MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONERROR);
@@ -25,7 +29,7 @@ internal static unsafe class Program
         GdiPlus.Start();
         try
         {
-            MainWindow window = MainWindow.Show();
+            MainWindow window = MainWindow.Show(settings);
             RunMessageLoop(window);
         }
         catch (Exception exception) when (Window.UnhandledException is null)

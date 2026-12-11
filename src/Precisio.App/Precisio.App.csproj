@@ -19,6 +19,9 @@
     <IsAotCompatible>true</IsAotCompatible>
     <OptimizationPreference>Size</OptimizationPreference>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Lets CultureInfo("en") exist without culture data: its name is all ResourceManager needs to find the
+         English text. Numbers are formatted by hand from Strings (DecimalSeparator, GroupSeparator). -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
     <StackTraceSupport>false</StackTraceSupport>
     <RuntimeFrameworkVersion>8.0.33</RuntimeFrameworkVersion>

@@ -37,6 +37,9 @@ public static class SettingsFile
     private static readonly (ThemeChoice Value, string Name)[] s_themes =
         [(ThemeChoice.System, "system"), (ThemeChoice.Light, "light"), (ThemeChoice.Dark, "dark")];
 
+    private static readonly (LanguageChoice Value, string Name)[] s_languages =
+        [(LanguageChoice.System, "system"), (LanguageChoice.Indonesian, "id"), (LanguageChoice.English, "en")];
+
     private static readonly (AppTab Value, string Name)[] s_tabs =
         [(AppTab.AutoClicker, "autoClicker"), (AppTab.Macro, "macro")];
 
@@ -66,6 +69,7 @@ public static class SettingsFile
         {
             Version = CurrentVersion,
             Theme = NameOf(s_themes, settings.Theme),
+            Language = NameOf(s_languages, settings.Language),
             AlwaysOnTop = settings.AlwaysOnTop,
             MinimizeToTray = settings.MinimizeToTray,
             Tab = NameOf(s_tabs, settings.Tab),
@@ -130,6 +134,7 @@ public static class SettingsFile
         return new AppSettings
         {
             Theme = ValueOf(s_themes, file.Theme, ThemeChoice.System),
+            Language = ValueOf(s_languages, file.Language, LanguageChoice.System),
             AlwaysOnTop = file.AlwaysOnTop ?? false,
             MinimizeToTray = file.MinimizeToTray ?? false,
             Tab = ValueOf(s_tabs, file.Tab, AppTab.AutoClicker),
