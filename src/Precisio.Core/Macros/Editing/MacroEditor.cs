@@ -57,6 +57,10 @@ public sealed class MacroEditor
     /// <summary>How many steps the selection holds at its level; a block counts once.</summary>
     public int SelectedCount => _selection?.Count ?? 0;
 
+    /// <summary>Whether the selection spans several rows; a folded run of moves is one row however many steps it holds.</summary>
+    public bool IsSeveral => SelectedCount > 1
+        && !(Selected >= 0 && Rows[Selected] is { IsFolded: true, Run: { } run } && run.Length == SelectedCount);
+
     /// <summary>Whether one block is selected, so <see cref="Unwrap"/> can put its steps in its place.</summary>
     public bool CanUnwrap => _selection is { Count: 1 } s && StepTree.Get(Steps, s.At(s.First)) is BlockStep;
 
@@ -569,6 +573,28 @@ public sealed class MacroEditor
                 Selected = i;
             }
         }
+    }
+
+    /// <summary>
+    /// The row that shows <paramref name="path"/>: its own, the folded run that holds it, or the nearest folded block
+    /// around it. -1 if there is none.
+    /// </summary>
+    public int RowOf(StepPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        for (int length = path.Indices.Length; length >= 1; length--)
+        {
+            var prefix = new StepPath(path.Indices[..length]);
+            for (int i = 0; i < Rows.Count; i++)
+            {
+                if ((!Rows[i].IsBlockEnd && Rows[i].Path == prefix) || HidesStep(Rows[i], prefix))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>Whether <paramref name="row"/> is a folded run that holds <paramref name="path"/> after its first step.</summary>

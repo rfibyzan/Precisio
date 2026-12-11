@@ -27,6 +27,11 @@ internal static class StepText
                 : Strings.RowEndRepeat;
         }
 
+        if (row is { IsFolded: true, Run: { } run })
+        {
+            return Format(Strings.RowMoveRun, Group(run.Moves));
+        }
+
         return row.Step switch
         {
             WaitStep => Strings.StepKindWait,
@@ -50,6 +55,11 @@ internal static class StepText
         if (row.IsBlockEnd)
         {
             return null;
+        }
+
+        if (row is { IsFolded: true, Run: { } run })
+        {
+            return Format(Strings.RowStepCount, Group(run.Length));
         }
 
         return row.Step switch
@@ -78,6 +88,11 @@ internal static class StepText
         if (row.IsBlockEnd)
         {
             return null;
+        }
+
+        if (row is { IsFolded: true, Run: { } run })
+        {
+            return run.DurationUs > 0 ? Duration(run.DurationUs) : null;
         }
 
         return row.Step switch

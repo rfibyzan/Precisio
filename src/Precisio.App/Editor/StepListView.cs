@@ -110,25 +110,7 @@ internal sealed unsafe class StepListView : Window
     /// <summary>The row of <see cref="_playingPath"/>, or of the nearest block around it that has a row.</summary>
     private int PlayingRow()
     {
-        if (_playingPath is not { } path)
-        {
-            return -1;
-        }
-
-        IReadOnlyList<StepRow> rows = _editor.Rows;
-        for (int length = path.Indices.Length; length >= 1; length--)
-        {
-            StepPath prefix = new(path.Indices[..length]);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (!rows[i].IsBlockEnd && rows[i].Path == prefix)
-                {
-                    return i;
-                }
-            }
-        }
-
-        return -1;
+        return _playingPath is { } path ? _editor.RowOf(path) : -1;
     }
 
     /// <summary>After any edit or resize: rebuild the offsets, keep the selection in view and repaint.</summary>
@@ -212,7 +194,7 @@ internal sealed unsafe class StepListView : Window
                     {
                         // Pressing a row may start a drag. Inside a selection of several steps the selection stays,
                         // so all of it can be dragged; a plain click selects the row on release.
-                        _selectOnRelease = _editor.SelectedCount > 1 && hit >= _editor.SelectionStart && hit <= _editor.SelectionEnd;
+                        _selectOnRelease = _editor.IsSeveral && hit >= _editor.SelectionStart && hit <= _editor.SelectionEnd;
                         if (!_selectOnRelease)
                         {
                             SelectRow(hit);
@@ -368,14 +350,14 @@ internal sealed unsafe class StepListView : Window
     private void OnFoldKey(bool right)
     {
         StepRow row = _editor.Rows[_editor.Selected];
-        bool block = row.Step is BlockStep && !row.IsBlockEnd;
+        bool foldable = IsFoldable(row);
         if (right)
         {
-            if (block && row.IsFolded)
+            if (foldable && row.IsFolded)
             {
                 ToggleFold(_editor.Selected);
             }
-            else if (block)
+            else if (foldable && _editor.Selected + 1 < _editor.Rows.Count)
             {
                 SelectRow(_editor.Selected + 1);
             }
@@ -383,13 +365,18 @@ internal sealed unsafe class StepListView : Window
             return;
         }
 
-        if (block && !row.IsFolded)
+        if (foldable && !row.IsFolded)
         {
             ToggleFold(_editor.Selected);
         }
         else if (row.IsBlockEnd)
         {
             SelectRow(_editor.Rows.ToList().FindIndex(r => r.Path == row.Path && !r.IsBlockEnd));
+        }
+        else if (_editor.SetFolded(true))
+        {
+            // A step in an open run of moves: fold the run, as Left on a step in a block goes to its block.
+            FoldChanged();
         }
         else if (row.Depth > 0)
         {
@@ -407,6 +394,11 @@ internal sealed unsafe class StepListView : Window
         }
 
         _editor.SetFolded(!_editor.Rows[_editor.Selected].IsFolded);
+        FoldChanged();
+    }
+
+    private void FoldChanged()
+    {
         MeasureRows();
         _playing = PlayingRow();
         UpdateScrollbar();
@@ -418,8 +410,11 @@ internal sealed unsafe class StepListView : Window
     {
         StepRow r = _editor.Rows[row];
         int content = FoldMarkRight(r);
-        return r.Step is BlockStep && !r.IsBlockEnd && x >= content - S(18) && x < content;
+        return IsFoldable(r) && x >= content - S(18) && x < content;
     }
+
+    /// <summary>A block header, or the first row of a run of moves, folded or not: it has a fold mark.</summary>
+    private static bool IsFoldable(StepRow row) => (row.Step is BlockStep && !row.IsBlockEnd) || row.Run is not null;
 
     /// <summary>The left edge of a row's chip: the fold mark sits just before it.</summary>
     private int FoldMarkRight(StepRow row) => S(8) + _numberWidth + S(12) + row.Depth * S(RailSlot);
@@ -513,7 +508,7 @@ internal sealed unsafe class StepListView : Window
 
     private void SelectRow(int row)
     {
-        if (row != _editor.Selected || _editor.SelectedCount > 1)
+        if (row != _editor.Selected || _editor.IsSeveral)
         {
             _editor.Select(row);
             _selectionChanged();
@@ -639,7 +634,7 @@ internal sealed unsafe class StepListView : Window
     private void UpdateAccessibleName()
     {
         string name = Strings.EditorSteps;
-        if (_editor.SelectedCount > 1)
+        if (_editor.IsSeveral)
         {
             name = string.Format(Strings.EditorSelectedSteps, StepText.Group(_editor.SelectedCount));
         }
@@ -699,7 +694,7 @@ internal sealed unsafe class StepListView : Window
             else
             {
                 bool focused = PInvoke.GetFocus() == Handle;
-                bool several = _editor.SelectedCount > 1;
+                bool several = _editor.IsSeveral;
                 int first = LastRowStartingAtOrAbove(_scroll);
                 for (int i = first; i < rows.Count && _tops[i] - _scroll < paint.rcPaint.bottom; i++)
                 {
@@ -802,7 +797,7 @@ internal sealed unsafe class StepListView : Window
         }
         else
         {
-            if (row.Step is BlockStep)
+            if (IsFoldable(row))
             {
                 PaintFoldMark(ref canvas, content - S(7), top + height / 2f, row.IsFolded, p.MutedForeground);
             }

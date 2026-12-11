@@ -68,7 +68,7 @@
   <data name="Recording" xml:space="preserve"><value>Rekaman</value></data>
   <data name="MacroUntitled" xml:space="preserve"><value>Tanpa judul</value></data>
   <data name="MacroNone" xml:space="preserve"><value>Belum ada macro</value></data>
-  <data name="MacroNoneHelp" xml:space="preserve"><value>Buat macro dengan Baru, atau buka file .precisio.</value></data>
+  <data name="MacroNoneHelp" xml:space="preserve"><value>Rekam dengan F8, buka file .precisio, atau susun langkahnya sendiri dengan Baru.</value></data>
   <data name="MacroMeta" xml:space="preserve"><value>{0} langkah · durasi {1}</value></data>
   <data name="MacroMetaForever" xml:space="preserve"><value>{0} langkah · berulang terus</value></data>
   <data name="MacroNew" xml:space="preserve"><value>Baru</value></data>
@@ -109,7 +109,7 @@
   <data name="EditorSummary" xml:space="preserve"><value>{0} langkah · total {1}</value></data>
   <data name="EditorSummaryForever" xml:space="preserve"><value>{0} langkah · terus</value></data>
   <data name="EditorEmptyTitle" xml:space="preserve"><value>Belum ada langkah</value></data>
-  <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro.</value></data>
+  <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro, atau Rekam di sini (F8) untuk mengisinya dari rekaman.</value></data>
   <data name="EditorInspectorEmpty" xml:space="preserve"><value>Langkah yang dipilih tampil di sini.</value></data>
   <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} langkah dipilih</value></data>
   <data name="EditorSelectionEyebrow" xml:space="preserve"><value>PILIHAN</value></data>
@@ -218,4 +218,13 @@
   <data name="StepErrorRounds" xml:space="preserve"><value>Jumlah putaran 1 sampai 1.000.000.</value></data>
   <data name="StepErrorTextEmpty" xml:space="preserve"><value>Teks tidak boleh kosong.</value></data>
   <data name="StepErrorTextTooLong" xml:space="preserve"><value>Teks maksimal 10.000 karakter.</value></data>
+  <data name="RowMoveRun" xml:space="preserve"><value>Gerak kursor ×{0}</value></data>
+  <data name="Record" xml:space="preserve"><value>Rekam</value></data>
+  <data name="StatusRecording" xml:space="preserve"><value>Merekam</value></data>
+  <data name="RecordingProgress" xml:space="preserve"><value>{0} langkah · {1}</value></data>
+  <data name="StopRecordingHint" xml:space="preserve"><value>Berhenti merekam</value></data>
+  <data name="RecordingEmpty" xml:space="preserve"><value>Tidak ada input yang terekam, jadi macro tidak berubah.</value></data>
+  <data name="RecordingFull" xml:space="preserve"><value>Rekaman berhenti sendiri di {0} langkah: batas satu rekaman, supaya filenya tetap bisa dibuka.</value></data>
+  <data name="RecordingFailedTitle" xml:space="preserve"><value>Rekaman tidak bisa dimulai</value></data>
+  <data name="EditorRecordHere" xml:space="preserve"><value>Rekam di sini</value></data>
 </root>

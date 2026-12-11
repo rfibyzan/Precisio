@@ -153,6 +153,13 @@ internal sealed unsafe partial class EditorWindow
             return;
         }
 
+        if (id == _record.Id)
+        {
+            CommitFocusedField();
+            _host.ToggleRecord();
+            return;
+        }
+
         if (id == _add.Id)
         {
             Run(EditorCommand.AddStep);
@@ -216,10 +223,29 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
+    /// <summary>Recording started or stopped, from Rekam di sini, the Macro tab or F8.</summary>
+    public void RecordingChanged()
+    {
+        bool recording = _host.IsRecording;
+        _record.Danger = recording;
+        _record.Text = recording ? Strings.Stop : Strings.EditorRecordHere;
+        PInvoke.SetWindowText(_record.Hwnd, _record.Text);
+        PInvoke.EnableWindow(_testPlay.Hwnd, !recording);
+        Layout();
+    }
+
+    /// <summary>Puts a finished recording after the selection, as one undo step, and selects it.</summary>
+    public void InsertRecording(StepList steps)
+    {
+        CommitFocusedField();
+        Applied(_editor.AddRange(steps));
+    }
+
     /// <summary>The macro started or stopped playing, from Uji putar, the Macro tab or F9.</summary>
     public void PlaybackChanged()
     {
         bool playing = _host.IsPlaying;
+        PInvoke.EnableWindow(_record.Hwnd, !playing);
         _testPlay.Danger = playing;
         _testPlay.Text = playing ? Strings.Stop : Strings.EditorTestPlay;
         PInvoke.SetWindowText(_testPlay.Hwnd, _testPlay.Text); // Screen readers read the window text.

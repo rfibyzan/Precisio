@@ -6,14 +6,14 @@ using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Macros.Files;
+using Precisio.Core.Recording;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Precisio.App;
 
-/// <summary>The Macro tab: open, save, edit and play a <c>.precisio</c> file.</summary>
-/// <remarks>Rekam (F8) joins with the recorder.</remarks>
+/// <summary>The Macro tab: record, open, save, edit and play a <c>.precisio</c> file.</summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe partial class MainWindow : IEditorHost
 {
@@ -27,6 +27,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     private OwnerButton _playForeverMode = null!;
     private OwnerButton _playForMode = null!;
     private TextField _playMinutes = null!;
+    private OwnerButton _record = null!;
     private OwnerButton _play = null!;
 
     private Page _page = Page.AutoClicker;
@@ -37,6 +38,12 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     private MacroDocument _document = MacroDocument.New();
     private MacroSession? _macroSession;
     private MacroSession? _lastMacroSession;
+
+    /// <summary>The recording going on. Read by the keyboard hook's thread, hence volatile.</summary>
+    private volatile RecordingSession? _recording;
+
+    /// <summary>Whether the recording goes into the open editor (Rekam di sini) rather than a new macro.</summary>
+    private bool _recordIntoEditor;
 
     /// <summary>How <see cref="_macroSession"/>, or the last one, was asked to repeat.</summary>
     private PlaybackRepeat? _runRepeat;
@@ -62,6 +69,8 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _playForMode = AddButton(ButtonKind.Radio, Strings.PlaybackFor);
         _playMinutes = AddField(PlaybackField.DurationMinutes, Strings.PlaybackFor, "5", Strings.SuffixMinutes, digitsOnly: true);
 
+        _record = AddButton(ButtonKind.Outline, Strings.Record);
+        _record.Hint = HotkeyFilter.Defaults[HotkeyAction.Record].ToString();
         _play = AddButton(ButtonKind.Primary, Strings.Play);
         _play.Hint = HotkeyFilter.Defaults[HotkeyAction.Play].ToString();
         SyncMacroChoices();
@@ -116,12 +125,16 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         {
             PlayOrStop();
         }
+        else if (button == _record)
+        {
+            RecordOrStop(byButton: true);
+        }
         else if (button == _macroNew)
         {
             if (ConfirmDiscard())
             {
                 SetDocument(MacroDocument.New());
-                OpenEditor(); // A new macro is built by hand until the recorder exists.
+                OpenEditor(); // Baru builds by hand; Rekam makes a new macro from a recording.
             }
         }
         else if (button == _macroOpen)
@@ -223,6 +236,97 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         }
     }
 
+    /// <summary>
+    /// Starts recording, into the open editor after its selection or else as a new macro; or stops the recording.
+    /// </summary>
+    /// <param name="byButton">Pressed with Precisio's own button, whose press must not end up in the recording.</param>
+    private void RecordOrStop(bool byButton)
+    {
+        if (_recording is not null)
+        {
+            StopRecording(byButton);
+            return;
+        }
+
+        if (_session is not null || _macroSession is not null)
+        {
+            return;
+        }
+
+        bool intoEditor = EditorWindow.Current is not null;
+        if (!intoEditor && !ConfirmDiscard())
+        {
+            return;
+        }
+
+        ShowRunPage(Page.Macro);
+        try
+        {
+            _recording = new RecordingSession();
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            Modal(() => PInvoke.MessageBox(Handle, e.Message, Strings.RecordingFailedTitle,
+                MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONWARNING));
+            return;
+        }
+
+        // Esc is not armed: recording sends nothing, and Esc is a key worth recording. F8 stops.
+        _recordIntoEditor = intoEditor;
+        _message = null;
+        PInvoke.SetTimer(Handle, StatusTimer, StatusRefreshMs, null);
+        _record.Danger = true;
+        SetButtonText(_record, Strings.Stop);
+        UpdateEnabledState();
+        Layout(resizeWindow: true);
+        RedrawAll();
+        EditorWindow.Current?.RecordingChanged();
+    }
+
+    private void StopRecording(bool byButton)
+    {
+        if (_recording is not { } session)
+        {
+            return;
+        }
+
+        _recording = null;
+        StepList steps = session.Stop(byButton);
+        PInvoke.KillTimer(Handle, StatusTimer);
+        _record.Danger = false;
+        SetButtonText(_record, Strings.Record);
+        UpdateEnabledState();
+        EditorWindow.Current?.RecordingChanged();
+
+        if (steps.Count == 0)
+        {
+            _message = new Message(Strings.RecordingEmpty, Tone.Warning);
+        }
+        else
+        {
+            _message = session.IsFull
+                ? new Message(string.Format(CultureInfo.CurrentCulture, Strings.RecordingFull, GroupThousands(MacroRecorder.MaxSteps)), Tone.Warning)
+                : null;
+            if (_recordIntoEditor && EditorWindow.Current is { } editor)
+            {
+                editor.InsertRecording(steps);
+            }
+            else if (!_recordIntoEditor || ConfirmDiscard())
+            {
+                // The editor that asked for it closed meanwhile: the recording replaces the macro instead.
+                MacroDocument recorded = MacroDocument.New();
+                recorded.Change(new Macro(steps));
+                SetDocument(recorded);
+            }
+        }
+
+        Layout(resizeWindow: true);
+        RedrawAll();
+
+        // A long recording leaves its queue and lists behind; return that memory while the window idles.
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    }
+
     private void OpenMacro()
     {
         if (!ConfirmDiscard() || Modal(() => FileDialogs.ChooseOpen(Handle)) is not { } path)
@@ -316,13 +420,24 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     void IEditorHost.TogglePlay()
     {
         // The same guard as F9: one run at a time, and none behind an open dialog or menu.
-        if (_session is null && _modalDepth == 0)
+        if (_session is null && _recording is null && _modalDepth == 0)
         {
             PlayOrStop();
         }
     }
 
     bool IEditorHost.IsPlaying => _macroSession is not null;
+
+    void IEditorHost.ToggleRecord()
+    {
+        // The same guard as F8.
+        if (_session is null && _macroSession is null && _modalDepth == 0)
+        {
+            RecordOrStop(byButton: true);
+        }
+    }
+
+    bool IEditorHost.IsRecording => _recording is not null;
 
     PlaybackPosition? IEditorHost.PlaybackPosition =>
         _macroSession is { } session && ReferenceEquals(session.Macro, _document.Macro) ? session.Position : null;
@@ -435,6 +550,13 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     /// <summary>"Putaran 2 dari 3" or "Putaran 2"; empty while there is nothing to play.</summary>
     private string MacroProgressText()
     {
+        if (_recording is { } recording)
+        {
+            TimeSpan elapsed = recording.Elapsed;
+            return string.Format(CultureInfo.InvariantCulture, Strings.RecordingProgress, GroupThousands(recording.StepCount),
+                $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+        }
+
         if (_document.Macro.Steps.Count == 0)
         {
             return string.Empty;

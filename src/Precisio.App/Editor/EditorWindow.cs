@@ -29,6 +29,7 @@ internal sealed unsafe partial class EditorWindow : Window
     private MacroEditor _editor = null!;
     private StepListView _list = null!;
     private OwnerButton _add = null!;
+    private OwnerButton _record = null!;
     private OwnerButton _duplicate = null!;
     private OwnerButton _delete = null!;
     private OwnerButton _save = null!;
@@ -99,6 +100,7 @@ internal sealed unsafe partial class EditorWindow : Window
         _titleBar = new TitleBar(Handle, TitleButtons.Minimize | TitleButtons.Close, resizable: true, firstId: 50, _ => { });
         _titleBar.ApplyFrame();
         _add = AddButton(ButtonKind.Primary, Strings.EditorAddStep, "Ins");
+        _record = AddButton(ButtonKind.Outline, Strings.EditorRecordHere, HotkeyFilter.Defaults[HotkeyAction.Record].ToString());
         _list = StepListView.Create(Handle, _editor, OnSelectionChanged, OpenRowMenu, DropSteps, _palette, _fonts, _dpi);
         CreatePanel();
         _duplicate = AddButton(ButtonKind.Outline, Strings.EditorDuplicate, "Ctrl+D");
@@ -113,6 +115,11 @@ internal sealed unsafe partial class EditorWindow : Window
         if (_host.IsPlaying)
         {
             PlaybackChanged();
+        }
+
+        if (_host.IsRecording)
+        {
+            RecordingChanged();
         }
     }
 

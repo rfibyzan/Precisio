@@ -99,7 +99,8 @@ internal sealed unsafe partial class MainWindow : Window
         Error,
     }
 
-    private bool IsRunning => _session is not null || _macroSession is not null;
+    /// <summary>The auto clicker, a playback or a recording is going on: the tabs and the forms are locked.</summary>
+    private bool IsRunning => _session is not null || _macroSession is not null || _recording is not null;
 
     public static MainWindow Show()
     {
@@ -117,13 +118,14 @@ internal sealed unsafe partial class MainWindow : Window
         _dpi = PInvoke.GetDpiForWindow(Handle);
         _fonts = new Fonts(_dpi);
         WindowTheme.ApplyTitleBar(Handle, _palette);
-        // Record joins with the recorder.
         KeyChord startStop = HotkeyFilter.Defaults[HotkeyAction.StartStop];
+        KeyChord record = HotkeyFilter.Defaults[HotkeyAction.Record];
         KeyChord play = HotkeyFilter.Defaults[HotkeyAction.Play];
         _hotkeys = new HotkeyFilter(
             new Dictionary<HotkeyAction, KeyChord>
             {
                 [HotkeyAction.StartStop] = startStop,
+                [HotkeyAction.Record] = record,
                 [HotkeyAction.Play] = play,
                 [HotkeyAction.Emergency] = HotkeyFilter.Defaults[HotkeyAction.Emergency],
             },
@@ -132,7 +134,7 @@ internal sealed unsafe partial class MainWindow : Window
 
         // The hook wins over hotkeys other programs registered, so a clash only costs that program its hotkey.
         // Registering and releasing at once is the only way to find out whether one has.
-        foreach (KeyChord chord in new[] { startStop, play })
+        foreach (KeyChord chord in new[] { startStop, record, play })
         {
             if (PInvoke.RegisterHotKey(Handle, ProbeHotkeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, chord.Keys[^1].VirtualKey))
             {
@@ -211,6 +213,16 @@ internal sealed unsafe partial class MainWindow : Window
                 return default;
 
             case PInvoke.WM_TIMER when wParam.Value == StatusTimer:
+                if (_recording is { } recording)
+                {
+                    recording.Drain();
+                    if (recording.IsFull)
+                    {
+                        StopRecording(byButton: false);
+                        return default;
+                    }
+                }
+
                 InvalidateStatus();
                 return default;
 
@@ -242,6 +254,8 @@ internal sealed unsafe partial class MainWindow : Window
             case PInvoke.WM_CLOSE:
                 _session?.StopAndWait();
                 _macroSession?.StopAndWait();
+                _recording?.Stop(byButton: false); // Closing drops the recording with the window.
+                _recording = null;
                 PInvoke.DestroyWindow(Handle);
                 return default;
 
@@ -455,6 +469,11 @@ internal sealed unsafe partial class MainWindow : Window
         {
             PInvoke.PostMessage(Handle, HotkeyMessage, (nuint)action, 0);
         }
+        else if (!decision.Swallow)
+        {
+            // Precisio's own hotkeys (F8 to stop, too) never end up in a recording.
+            _recording?.OnKey(e);
+        }
 
         return decision.Swallow;
     }
@@ -465,10 +484,13 @@ internal sealed unsafe partial class MainWindow : Window
         {
             // One run at a time: each key leaves the other tool's run alone. Nor does a run start while a dialog or
             // menu is open: those pump messages, so the press would act behind them (Emergency still works).
-            case HotkeyAction.StartStop when _macroSession is null && _modalDepth == 0:
+            case HotkeyAction.StartStop when _macroSession is null && _recording is null && _modalDepth == 0:
                 StartOrStop();
                 break;
-            case HotkeyAction.Play when _session is null && _modalDepth == 0:
+            case HotkeyAction.Record when _session is null && _macroSession is null && _modalDepth == 0:
+                RecordOrStop(byButton: false);
+                break;
+            case HotkeyAction.Play when _session is null && _recording is null && _modalDepth == 0:
                 PlayOrStop();
                 break;
             case HotkeyAction.Emergency:
@@ -660,8 +682,9 @@ internal sealed unsafe partial class MainWindow : Window
         foreach (OwnerButton button in _buttons)
         {
             // Each run button stays live during its own run, to stop it.
-            bool enabled = button == _start ? _macroSession is null
-                : button == _play ? _session is null && _document.Macro.Steps.Count > 0
+            bool enabled = button == _start ? _macroSession is null && _recording is null
+                : button == _record ? _session is null && _macroSession is null
+                : button == _play ? _session is null && _recording is null && _document.Macro.Steps.Count > 0
                 : button == _macroSave ? idle && _document.CanSave
                 : button == _macroNew || button == _macroOpen ? idle && EditorWindow.Current is null
                 : idle && (button != _pick || _positionMode == PositionMode.Fixed);
@@ -676,7 +699,7 @@ internal sealed unsafe partial class MainWindow : Window
         if (!enabled && PInvoke.GetFocus() == hwnd)
         {
             // A disabled control cannot keep the focus; keep it somewhere useful for the keyboard.
-            OwnerButton runButton = _page == Page.Macro ? _play : _start;
+            OwnerButton runButton = _page == Page.AutoClicker ? _start : _recording is not null ? _record : _play;
             PInvoke.SetFocus(PInvoke.IsWindowEnabled(runButton.Hwnd) ? runButton.Hwnd : Handle);
         }
 

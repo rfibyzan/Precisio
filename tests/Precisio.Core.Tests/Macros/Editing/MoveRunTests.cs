@@ -217,4 +217,26 @@ public class MoveRunTests
         editor.Steps.Should().Equal(
             Move(At(1, 1)), Wait(2), Move(At(2, 2)), Wait(3), Move(At(3, 3)), Wait(1), Click(MouseButton.Left, 1, At(3, 3)));
     }
+
+    [Fact]
+    public void A_selected_run_row_counts_as_one_row_not_several()
+    {
+        var editor = new MacroEditor(Recorded());
+
+        editor.Select(1);
+        editor.IsSeveral.Should().BeFalse();
+
+        editor.Extend(1);
+        editor.IsSeveral.Should().BeTrue();
+    }
+
+    [Fact]
+    public void RowOf_finds_the_folded_run_that_hides_a_step()
+    {
+        var editor = new MacroEditor(StepList.Of(Repeat(2, Wait(1), Move(At(1, 1)), Move(At(2, 2)))));
+
+        editor.RowOf(Path(0, 2)).Should().Be(2);
+        editor.RowOf(Path(0, 0)).Should().Be(1);
+        editor.RowOf(Path(0)).Should().Be(0);
+    }
 }

@@ -81,7 +81,10 @@ internal sealed unsafe partial class MainWindow
             y += height + S(12);
         }
 
-        Place(_play.Hwnd, Rect(left, y, width, S(40)));
+        // Rekam and Putar share the row, as in "Macro / Siap".
+        int half = (width - gap) / 2;
+        Place(_record.Hwnd, Rect(left, y, half, S(40)));
+        Place(_play.Hwnd, Rect(left + half + gap, y, width - half - gap, S(40)));
         y += S(40) + S(12);
         _statusRect = Rect(left, y, width, S(24));
         y += S(24) + S(16);

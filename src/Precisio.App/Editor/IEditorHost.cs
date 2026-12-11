@@ -27,6 +27,14 @@ internal interface IEditorHost
     bool IsPlaying { get; }
 
     /// <summary>
+    /// Starts recording, to come back through <see cref="EditorWindow.InsertRecording"/> after the selection, or
+    /// stops it. Pressed with the editor's own button.
+    /// </summary>
+    void ToggleRecord();
+
+    bool IsRecording { get; }
+
+    /// <summary>
     /// The step playing in the document's macro; <c>null</c> when idle, or when the macro changed since it started,
     /// so the path would point at the wrong step.
     /// </summary>

@@ -13,7 +13,8 @@ public enum HotkeyAction
 /// <summary>One key event as a low-level keyboard hook sees it.</summary>
 /// <param name="IsFromPrecisio">The event carries <see cref="InputTag"/>: Precisio sent it itself.</param>
 /// <param name="Time">When the event happened, in milliseconds of the system tick (the clock of <c>GetMessageTime</c>).</param>
-public readonly record struct KeyboardEvent(Key Key, bool IsDown, bool IsFromPrecisio, uint Time = 0);
+/// <param name="Timestamp">When the hook saw it, in <c>Stopwatch</c> ticks, for recording.</param>
+public readonly record struct KeyboardEvent(Key Key, bool IsDown, bool IsFromPrecisio, uint Time = 0, long Timestamp = 0);
 
 /// <param name="Action">The hotkey this event fires, if any.</param>
 /// <param name="Swallow">Keep the event from reaching other programs.</param>
