@@ -45,7 +45,7 @@ Jenis blok (berisi langkah lain, boleh bersarang sampai 8 tingkat):
 
 Aturan:
 - Klik dan scroll punya posisi: koordinat tetap atau "posisi kursor saat itu". Koordinat tetap dipilih lewat mode "Pilih di layar" (overlay crosshair dengan koordinat live; klik untuk memilih, `Esc` untuk batal).
-- Hotkey milik Precisio (`F6`, `F8`, `F9`, `Esc`) tidak bisa ditangkap lewat kolom tombol; sediakan daftar pilihan tombol sebagai gantinya. Macro boleh menekan tombol-tombol itu, dan hotkey Precisio hanya bereaksi pada keyboard fisik.
+- Hotkey milik Precisio (yang sedang dipakai, default `F6`, `F8`, `F9`, `Esc`) tidak bisa ditangkap lewat kolom tombol; sediakan daftar pilihan tombol sebagai gantinya (`ChordBuilder.ListKeyGroups` mengikuti hotkey yang dipakai). Macro boleh menekan tombol-tombol itu, dan hotkey Precisio hanya bereaksi pada keyboard fisik.
 - Peringatkan sebelum diputar bila macro berakhir dengan tombol yang masih ditahan, ada blok kosong, ada langkah sesudah "Ulangi terus", atau "Ulangi terus" tanpa Wait (`MacroAnalyzer`).
 - Saat playback berhenti (selesai, dibatalkan, darurat, atau gagal), lepaskan semua tombol keyboard dan mouse yang masih ditahan.
 - Pintasan editor: `Ins` tambah langkah, `Ctrl+D` duplikat, `Del` hapus, `Ctrl+G` bungkus ke blok, `Ctrl+Shift+G` buka bungkus, `Shift+klik`/`Shift+↑↓` pilih banyak, `←/→` lipat dan buka lipatan, `Alt+↑/↓` pindah, `Ctrl+Z`/`Ctrl+Y` urungkan/ulangi, `F8` rekam di sini, `F9` uji putar, `Ctrl+S` simpan.
@@ -55,7 +55,7 @@ Aturan:
 ### Umum
 - Hotkey global yang bisa diatur (default: `F6` start/stop auto clicker, `F8` rekam, `F9` putar, `Esc` darurat stop semua).
 - Selalu ada jalan untuk berhenti: hotkey darurat harus tetap bekerja walau macro sedang berjalan. Hotkey darurat boleh diganti, tapi tidak bisa dikosongkan.
-- Pengaturan disimpan di `%APPDATA%\Precisio\settings.json` (`SettingsFile` di Core, dites): tema, selalu di atas, tab terakhir, posisi jendela utama, dan isian tab Auto Clicker serta Macro. Disimpan saat Simpan di Pengaturan, saat Pin ditekan, saat jendela utama ditutup, dan saat logoff (`WM_ENDSESSION`). Membaca tidak pernah gagal: file rusak memberi default, nilai yang tidak dikenal memberi default untuk nilai itu saja.
+- Pengaturan disimpan di `%APPDATA%\Precisio\settings.json` (`SettingsFile` di Core, dites): tema, selalu di atas, hotkey, tab terakhir, posisi jendela utama, dan isian tab Auto Clicker serta Macro. Disimpan saat Simpan di Pengaturan, saat Pin ditekan, saat jendela utama ditutup, dan saat logoff (`WM_ENDSESSION`). Membaca tidak pernah gagal: file rusak memberi default, nilai yang tidak dikenal memberi default untuk nilai itu saja.
 - Opsi "always on top" (tombol Pin di title bar) dan minimize ke system tray.
 
 ### Pengaturan
@@ -64,7 +64,7 @@ Jendela terpisah, dibuka dari tombol ⚙ di title bar jendela utama (di kiri tom
 - **Tampilan:** tema Ikuti Windows (default), Terang, atau Gelap; bahasa Ikuti Windows (default), Indonesia, atau English. Perubahan langsung berlaku tanpa restart.
 - **Umum:** selalu di atas, minimize ke system tray.
 - Tombol Kembalikan default, Batal, dan Simpan. Pengaturan baru berlaku setelah Simpan.
-- Yang sudah ada (7.2, desain di `docs/superpowers/specs/2026-12-12-settings-window-design.md`): Tema dan Selalu di atas. Bagian lain ditambahkan di tahapnya, tidak ditampilkan mati. Selama Pengaturan terbuka jendela utama nonaktif dan hotkey tidak memulai apa pun; ⚙ nonaktif selama ada yang berjalan. Tema dibaca lewat `Ui/AppTheme`, bukan `Palette.FromSystem` langsung.
+- Yang sudah ada (7.2, desain di `docs/superpowers/specs/2026-12-12-settings-window-design.md`): Tema dan Selalu di atas. Hotkey (7.3, desain di `docs/superpowers/specs/2026-12-12-hotkey-settings-design.md`): `HotkeyBindings` (Core) memegang chord dan aturan bentrok; kolom `Ui/HotkeyField` menerima tombol dari hook (`HotkeyFilter.Capturing`), jadi hotkey yang sedang dipakai, Win, dan hotkey aplikasi lain bisa ditangkap. Tombol ketik tanpa pengubah boleh dengan peringatan kuning. Hotkey disimpan di `settings.json` dan langsung berlaku lewat `HotkeyFilter.SetBindings`. Bagian lain ditambahkan di tahapnya, tidak ditampilkan mati. Selama Pengaturan terbuka jendela utama nonaktif dan hotkey tidak memulai apa pun; ⚙ nonaktif selama ada yang berjalan. Tema dibaca lewat `Ui/AppTheme`, bukan `Palette.FromSystem` langsung.
 
 ## Stack
 
@@ -152,7 +152,7 @@ Langkah manual setelahnya:
 
 Catatan paket: **FluentAssertions dikunci di 7.x.** Versi 8 ke atas memakai lisensi komersial Xceed. Jangan naikkan ke 8 tanpa keputusan eksplisit dari pemilik proyek.
 
-Urutan pengerjaan yang disarankan: (1) auto clicker, (2) hotkey global + darurat stop, (3) recorder, (4) player, (5) simpan/buka file, (6) editor macro manual, (7) tray dan settings. Recorder (3), player (4), dan simpan/buka (5) sudah ada, termasuk tab Macro di App. Editor (6) sudah ada: 6a (jendela editor: daftar, Tambah, Duplikat, Hapus, pindah, urungkan/ulangi, simpan), 6b (pengaturan tiap langkah di inspector), 6c (Bungkus, pilih banyak, lipat blok, seret, Uji putar), lalu "Rekam di sini" dan lipatan gerak kursor bersama recorder. Tray dan settings (7) dibagi lima: (7.1) title bar custom, sudah ada; (7.2) jendela Pengaturan dasar, sudah ada; (7.3) hotkey yang bisa diatur; (7.4) logo `.ico`, ikon tray, minimize ke tray; (7.5) bahasa Inggris. 7.1 dan 7.2 dirilis bersama; tombol ⚙ ditambahkan di 7.2.
+Urutan pengerjaan yang disarankan: (1) auto clicker, (2) hotkey global + darurat stop, (3) recorder, (4) player, (5) simpan/buka file, (6) editor macro manual, (7) tray dan settings. Recorder (3), player (4), dan simpan/buka (5) sudah ada, termasuk tab Macro di App. Editor (6) sudah ada: 6a (jendela editor: daftar, Tambah, Duplikat, Hapus, pindah, urungkan/ulangi, simpan), 6b (pengaturan tiap langkah di inspector), 6c (Bungkus, pilih banyak, lipat blok, seret, Uji putar), lalu "Rekam di sini" dan lipatan gerak kursor bersama recorder. Tray dan settings (7) dibagi lima: (7.1) title bar custom, sudah ada; (7.2) jendela Pengaturan dasar, sudah ada; (7.3) hotkey yang bisa diatur, sudah ada; (7.4) logo `.ico`, ikon tray, minimize ke tray; (7.5) bahasa Inggris. 7.1 dan 7.2 dirilis bersama; tombol ⚙ ditambahkan di 7.2.
 
 ## Konvensi kode
 
