@@ -16,6 +16,15 @@ public static class StepTree
     public static StepList Insert(StepList steps, StepPath at, MacroStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
+        return InsertRange(steps, at, [step]);
+    }
+
+    /// <summary>Inserts <paramref name="items"/> in order, the first at <paramref name="at"/>, copying the list once.</summary>
+    /// <param name="at">Where the first step will be: its last index may equal the count of that list.</param>
+    /// <exception cref="ArgumentException">The path is empty or its parent list does not exist.</exception>
+    public static StepList InsertRange(StepList steps, StepPath at, IReadOnlyList<MacroStep> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
         _ = Parent(steps, at);
         return Rebuild(steps, at, 0, (list, index) =>
         {
@@ -24,19 +33,30 @@ public static class StepTree
                 throw NoStep(at);
             }
 
-            var items = new List<MacroStep>(list.Count + 1);
-            items.AddRange(list.Take(index));
-            items.Add(step);
-            items.AddRange(list.Skip(index));
-            return new StepList(items);
+            var result = new List<MacroStep>(list.Count + items.Count);
+            result.AddRange(list.Take(index));
+            result.AddRange(items);
+            result.AddRange(list.Skip(index));
+            return new StepList(result);
         });
     }
 
     /// <exception cref="ArgumentException">The path is empty or leads to no step.</exception>
-    public static StepList Remove(StepList steps, StepPath at)
+    public static StepList Remove(StepList steps, StepPath at) => RemoveRange(steps, at, 1);
+
+    /// <summary>Removes <paramref name="count"/> steps starting at <paramref name="at"/>, copying the list once.</summary>
+    /// <exception cref="ArgumentException">The path is empty, or the list has fewer steps from there.</exception>
+    public static StepList RemoveRange(StepList steps, StepPath at, int count)
     {
-        _ = Get(steps, at);
-        return Rebuild(steps, at, 0, (list, index) => new StepList(list.Where((_, i) => i != index)));
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        StepList level = Parent(steps, at);
+        int first = at.Indices[^1];
+        if (first < 0 || first + count > level.Count || (count == 0 && first > level.Count))
+        {
+            throw NoStep(at);
+        }
+
+        return Rebuild(steps, at, 0, (list, index) => new StepList(list.Take(index).Concat(list.Skip(index + count))));
     }
 
     /// <summary>Block levels in a step: 0 for an action, 1 + the deepest child for a block.</summary>

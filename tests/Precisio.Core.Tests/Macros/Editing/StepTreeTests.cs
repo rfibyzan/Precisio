@@ -64,6 +64,8 @@ public class StepTreeTests
         () => StepTree.Insert(Sample, Path(0, 0), Wait(1)),
         () => StepTree.Remove(Sample, Path(2)),
         () => StepTree.Remove(Sample, Path(1, 2)),
+        () => StepTree.RemoveRange(Sample, Path(1), 2),
+        () => StepTree.InsertRange(Sample, Path(3), [Wait(1)]),
     };
 
     [Theory]
@@ -92,5 +94,26 @@ public class StepTreeTests
         StepTree.Fits(twoLevels, 7).Should().BeTrue();
         StepTree.Fits(twoLevels, 8).Should().BeFalse();
         StepTree.Fits(Wait(1), 9).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InsertRange_puts_the_steps_in_order_at_the_path()
+    {
+        StepTree.InsertRange(StepList.Of(Wait(1), Wait(4)), Path(1), [Wait(2), Wait(3)])
+            .Should().Equal(Wait(1), Wait(2), Wait(3), Wait(4));
+    }
+
+    [Fact]
+    public void InsertRange_reaches_into_blocks()
+    {
+        StepTree.InsertRange(StepList.Of(Repeat(2, Wait(1))), Path(0, 1), [Wait(2), Wait(3)])
+            .Should().Equal(Repeat(2, Wait(1), Wait(2), Wait(3)));
+    }
+
+    [Fact]
+    public void RemoveRange_takes_out_consecutive_steps()
+    {
+        StepTree.RemoveRange(StepList.Of(Wait(1), Wait(2), Wait(3), Wait(4)), Path(1), 2)
+            .Should().Equal(Wait(1), Wait(4));
     }
 }

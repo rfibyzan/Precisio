@@ -25,13 +25,19 @@ public sealed class MacroEditor
     /// that is only moved, duplicated or wrapped keeps its instance and stays folded.
     /// </summary>
     private readonly HashSet<BlockStep> _folded = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Moves of the runs that are open, by instance. Runs of moves are folded unless one of their moves is here, so
+    /// a recording shows folded, and a run that an edit splits or joins stays open if any part of it was.
+    /// </summary>
+    private readonly HashSet<MoveStep> _openMoves = new(ReferenceEqualityComparer.Instance);
     private Selection? _selection;
 
     public MacroEditor(StepList steps)
     {
         Steps = steps ?? throw new ArgumentNullException(nameof(steps));
         Rows = BuildRows();
-        SetSelection(Rows.Count > 0 ? Selection.One(Rows[0].Path, false) : null);
+        SetSelection(Rows.Count > 0 ? RowSelection(0) : null);
     }
 
     public StepList Steps { get; private set; }
@@ -63,7 +69,15 @@ public sealed class MacroEditor
     public void Select(int row)
     {
         CheckRow(row);
-        SetSelection(Selection.One(Rows[row].Path, Rows[row].IsBlockEnd));
+        SetSelection(RowSelection(row));
+    }
+
+    /// <summary>The steps a row stands for: one step, or every step of a folded run of moves.</summary>
+    private Selection RowSelection(int row)
+    {
+        StepRow r = Rows[row];
+        Selection one = Selection.One(r.Path, r.IsBlockEnd);
+        return r is { IsFolded: true, Run: { } run } ? one with { Active = one.Anchor + run.Length - 1 } : one;
     }
 
     /// <summary>
@@ -84,10 +98,18 @@ public sealed class MacroEditor
         int depth = selected.Parent.Indices.Length;
         int active = path.Indices[depth];
         bool end = active == selected.Anchor && path.Indices.Length == depth + 1 && Rows[row].IsBlockEnd;
-        SetSelection(selected with { Active = active, IsBlockEnd = end });
+
+        // A folded run of moves comes whole: reach for its far end.
+        if (path.Indices.Length == depth + 1 && Rows[row] is { IsFolded: true, Run: { } run }
+            && FoldedRun(selected.Parent, selected.Anchor) != (active, active + run.Length - 1))
+        {
+            active = active > selected.Anchor ? active + run.Length - 1 : active;
+        }
+
+        SetSelection(WithActive(selected, active) with { IsBlockEnd = end });
     }
 
-    /// <summary>Moves the active end of the selection one step at its level (Shift+↑↓).</summary>
+    /// <summary>Moves the active end of the selection one row at its level (Shift+↑↓); a folded run is one row.</summary>
     /// <returns><c>false</c> if there is no step there.</returns>
     public bool Extend(int delta)
     {
@@ -96,14 +118,36 @@ public sealed class MacroEditor
             return false;
         }
 
-        int active = selected.Active + delta;
+        (int first, int last) = FoldedRun(selected.Parent, selected.Active) ?? (selected.Active, selected.Active);
+        int active = delta < 0 ? first + delta : last + delta;
         if (active < 0 || active >= Level(Steps, selected.Parent).Count)
         {
             return false;
         }
 
-        SetSelection(selected with { Active = active, IsBlockEnd = false });
+        if (FoldedRun(selected.Parent, active) is { } run)
+        {
+            active = delta < 0 ? run.First : run.Last;
+        }
+
+        SetSelection(WithActive(selected, active) with { IsBlockEnd = false });
         return true;
+    }
+
+    /// <summary>
+    /// The selection from its anchor to <paramref name="active"/>. An anchor in a folded run moves to the run's far
+    /// end, so the run stays whole; the same run at both ends selects just that run.
+    /// </summary>
+    private Selection WithActive(Selection selected, int active)
+    {
+        if (FoldedRun(selected.Parent, selected.Anchor) is not { } run)
+        {
+            return selected with { Active = active };
+        }
+
+        return active < run.First ? selected with { Anchor = run.Last, Active = active }
+            : active > run.Last ? selected with { Anchor = run.First, Active = active }
+            : selected with { Anchor = run.First, Active = run.Last };
     }
 
     /// <summary>
@@ -114,6 +158,17 @@ public sealed class MacroEditor
     public bool Add(MacroStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
+        return AddRange([step]);
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="steps"/> where <see cref="Add"/> would put one step, as one undo entry, and selects
+    /// them all (Rekam di sini).
+    /// </summary>
+    /// <returns><c>false</c> if there are no steps, or they would nest blocks deeper than <see cref="Macro.MaxDepth"/>.</returns>
+    public bool AddRange(IReadOnlyList<MacroStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
         StepPath at = _selection switch
         {
             null => new StepPath([Steps.Count]),
@@ -121,8 +176,13 @@ public sealed class MacroEditor
             { } s => s.At(s.Last + 1),
         };
 
-        return StepTree.Fits(step, at.Indices.Length)
-            && Do([new Op(true, at, step)], Selection.One(at, false));
+        if (steps.Count == 0 || !steps.All(step => StepTree.Fits(step, at.Indices.Length)))
+        {
+            return false;
+        }
+
+        int first = at.Indices[^1];
+        return Do([new Op(true, at, [.. steps])], new Selection(Parent(at), first, first + steps.Count - 1, false));
     }
 
     /// <summary>Removes the selected steps; a block goes with all its steps.</summary>
@@ -133,7 +193,7 @@ public sealed class MacroEditor
             return false;
         }
 
-        Op[] ops = Removes(selected);
+        Op[] ops = [Removes(selected)];
         return Do(ops, AfterRemoving(selected, ops));
     }
 
@@ -145,10 +205,8 @@ public sealed class MacroEditor
             return false;
         }
 
-        Op[] ops = Enumerable.Range(0, selected.Count)
-            .Select(k => new Op(true, selected.At(selected.Last + 1 + k), StepTree.Get(Steps, selected.At(selected.First + k))))
-            .ToArray();
-        return Do(ops, selected.MovedTo(selected.Parent, selected.Last + 1));
+        return Do([new Op(true, selected.At(selected.Last + 1), SelectedSteps(selected))],
+            selected.MovedTo(selected.Parent, selected.Last + 1));
     }
 
     /// <summary>Moves the selection one row up: past an action, into the block above, or out of its block.</summary>
@@ -285,15 +343,47 @@ public sealed class MacroEditor
             _folded.Add((BlockStep)step);
         }
 
-        return Do([new Op(false, path, old), new Op(true, path, step)], selected);
+        return Do([new Op(false, path, [old]), new Op(true, path, [step])], selected);
     }
 
-    /// <summary>Folds or unfolds the block on the active row. Only the view changes: no undo entry, no edit.</summary>
-    /// <returns><c>false</c> if the active row is not a block, or the block is already that way.</returns>
+    /// <summary>
+    /// Folds or unfolds the block on the active row, or the run of moves the active step belongs to; a folded run is
+    /// selected whole. Only the view changes: no undo entry, no edit.
+    /// </summary>
+    /// <returns><c>false</c> if the active row is neither a block nor in a run, or it is already that way.</returns>
     public bool SetFolded(bool folded)
     {
-        if (_selection is not { } selected || StepTree.Get(Steps, selected.At(selected.Active)) is not BlockStep block
-            || _folded.Contains(block) == folded)
+        if (_selection is not { } selected)
+        {
+            return false;
+        }
+
+        if (StepTree.Get(Steps, selected.At(selected.Active)) is not BlockStep block)
+        {
+            StepList level = Level(Steps, selected.Parent);
+            if (StepRows.RunAt(level, selected.Active) is not { } run || IsOpen(level, run) != folded)
+            {
+                return false;
+            }
+
+            foreach (MoveStep move in Moves(level, run))
+            {
+                if (folded)
+                {
+                    _openMoves.Remove(move);
+                }
+                else
+                {
+                    _openMoves.Add(move);
+                }
+            }
+
+            Rows = BuildRows();
+            SetSelection(folded ? new Selection(selected.Parent, run.First, run.Last, false) : selected);
+            return true;
+        }
+
+        if (_folded.Contains(block) == folded)
         {
             return false;
         }
@@ -324,10 +414,9 @@ public sealed class MacroEditor
         }
 
         StepPath at = selected.At(selected.First);
-        BlockStep wrapper = block(new StepList(Enumerable.Range(selected.First, selected.Count)
-            .Select(i => StepTree.Get(Steps, selected.At(i)))));
+        BlockStep wrapper = block(new StepList(SelectedSteps(selected)));
         return StepTree.Fits(wrapper, at.Indices.Length)
-            && Do([.. Removes(selected), new Op(true, at, wrapper)], Selection.One(at, false));
+            && Do([Removes(selected), new Op(true, at, [wrapper])], Selection.One(at, false));
     }
 
     /// <summary>Puts the steps of the selected block in its place (Buka bungkus) and selects them.</summary>
@@ -341,7 +430,7 @@ public sealed class MacroEditor
 
         StepPath at = selected.At(selected.First);
         var block = (BlockStep)StepTree.Get(Steps, at);
-        Op[] ops = [new Op(false, at, block), .. block.Steps.Select((step, k) => new Op(true, selected.At(selected.First + k), step))];
+        Op[] ops = [new Op(false, at, [block]), new Op(true, at, [.. block.Steps])];
         Selection? after = block.Steps.Count > 0
             ? new Selection(selected.Parent, selected.First, selected.First + block.Steps.Count - 1, false)
             : AfterRemoving(selected, ops);
@@ -380,17 +469,16 @@ public sealed class MacroEditor
     /// <param name="index">The place in that list once the selection has been removed.</param>
     private bool Move(Selection selected, StepPath parent, int index)
     {
-        MacroStep[] steps = Enumerable.Range(selected.First, selected.Count).Select(i => StepTree.Get(Steps, selected.At(i))).ToArray();
+        MacroStep[] steps = SelectedSteps(selected);
         int length = parent.Indices.Length + 1;
         return steps.All(step => StepTree.Fits(step, length))
-            && Do([.. Removes(selected), .. steps.Select((step, k) => new Op(true, parent.Child(index + k), step))],
-                selected.MovedTo(parent, index));
+            && Do([Removes(selected), new Op(true, parent.Child(index), steps)], selected.MovedTo(parent, index));
     }
 
-    /// <summary>Removes the selected steps, last first, so each path is still right when it is applied.</summary>
-    private Op[] Removes(Selection selected) => Enumerable.Range(selected.First, selected.Count).Reverse()
-        .Select(i => new Op(false, selected.At(i), StepTree.Get(Steps, selected.At(i))))
-        .ToArray();
+    private MacroStep[] SelectedSteps(Selection selected) =>
+        [.. Level(Steps, selected.Parent).Skip(selected.First).Take(selected.Count)];
+
+    private Op Removes(Selection selected) => new(false, selected.At(selected.First), SelectedSteps(selected));
 
     /// <summary>What to select once the selection is gone: the step in its place, the one before, or the parent block.</summary>
     private Selection? AfterRemoving(Selection selected, Op[] ops)
@@ -398,10 +486,18 @@ public sealed class MacroEditor
         StepList after = Steps;
         foreach (Op op in ops)
         {
-            after = op.Insert ? StepTree.Insert(after, op.At, op.Step) : StepTree.Remove(after, op.At);
+            after = op.ApplyTo(after);
         }
 
-        int count = Level(after, selected.Parent).Count;
+        // A folded run that slides into the place is selected whole, as its row would be; opening it would surprise.
+        StepList level = Level(after, selected.Parent);
+        int count = level.Count;
+        if (selected.First < count && StepRows.RunAt(level, selected.First) is { } run && run.First == selected.First
+            && !IsOpen(level, run))
+        {
+            return new Selection(selected.Parent, run.First, run.Last, false);
+        }
+
         return selected.First < count ? Selection.One(selected.At(selected.First), false)
             : selected.First > 0 ? Selection.One(selected.At(selected.First - 1), false)
             : selected.Parent.Indices.Length > 0 ? Selection.One(selected.Parent, false)
@@ -431,13 +527,15 @@ public sealed class MacroEditor
     {
         foreach (Op op in ops)
         {
-            Steps = op.Insert ? StepTree.Insert(Steps, op.At, op.Step) : StepTree.Remove(Steps, op.At);
+            Steps = op.ApplyTo(Steps);
         }
 
         Rows = BuildRows();
     }
 
-    private IReadOnlyList<StepRow> BuildRows() => StepRows.Build(Steps, _folded.Count == 0 ? null : _folded.Contains);
+    private IReadOnlyList<StepRow> BuildRows() => StepRows.Build(Steps,
+        _folded.Count == 0 ? null : _folded.Contains,
+        _openMoves.Count == 0 ? null : _openMoves.Contains);
 
     private void SetSelection(Selection? selection)
     {
@@ -449,6 +547,7 @@ public sealed class MacroEditor
         }
 
         Reveal(s.Parent);
+        OpenCutRuns(s);
         StepPath first = s.At(s.First);
         StepPath last = s.At(s.Last);
         StepPath active = s.At(s.Active);
@@ -460,17 +559,70 @@ public sealed class MacroEditor
                 SelectionStart = i;
             }
 
-            if (row.Path == last && (row.IsBlockEnd || row.IsFolded || row.Step is not BlockStep))
+            if ((row.Path == last && (row.IsBlockEnd || row.IsFolded || row.Step is not BlockStep)) || HidesStep(row, last))
             {
                 SelectionEnd = i;
             }
 
-            if (row.Path == active && row.IsBlockEnd == (s.IsBlockEnd && s.Count == 1))
+            if ((row.Path == active && row.IsBlockEnd == (s.IsBlockEnd && s.Count == 1)) || HidesStep(row, active))
             {
                 Selected = i;
             }
         }
     }
+
+    /// <summary>Whether <paramref name="row"/> is a folded run that holds <paramref name="path"/> after its first step.</summary>
+    private static bool HidesStep(StepRow row, StepPath path)
+    {
+        if (row is not { IsFolded: true, Run: { } run } || row.Path.Indices.Length != path.Indices.Length)
+        {
+            return false;
+        }
+
+        int depth = path.Indices.Length - 1;
+        int offset = path.Indices[depth] - row.Path.Indices[depth];
+        return offset > 0 && offset < run.Length && row.Path.Indices.Take(depth).SequenceEqual(path.Indices.Take(depth));
+    }
+
+    /// <summary>
+    /// Opens a folded run that the selection takes only part of, so each selected step has a row of its own: an
+    /// edit that joins steps to a run leaves just the new ones selected.
+    /// </summary>
+    private void OpenCutRuns(Selection s)
+    {
+        StepList level = Level(Steps, s.Parent);
+        bool changed = false;
+        foreach (int end in new[] { s.First, s.Last })
+        {
+            if (StepRows.RunAt(level, end) is { } run && (run.First < s.First || run.Last > s.Last) && !IsOpen(level, run))
+            {
+                foreach (MoveStep move in Moves(level, run))
+                {
+                    _openMoves.Add(move);
+                }
+
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Rows = BuildRows();
+        }
+    }
+
+    /// <summary>The run of moves holding <paramref name="index"/> at that level, if it is folded.</summary>
+    private (int First, int Last)? FoldedRun(StepPath parent, int index)
+    {
+        StepList level = Level(Steps, parent);
+        return StepRows.RunAt(level, index) is { } run && !IsOpen(level, run) ? run : null;
+    }
+
+    private bool IsOpen(StepList level, (int First, int Last) run) =>
+        _openMoves.Count > 0 && Moves(level, run).Any(_openMoves.Contains);
+
+    private static IEnumerable<MoveStep> Moves(StepList level, (int First, int Last) run) =>
+        level.Skip(run.First).Take(run.Last - run.First + 1).OfType<MoveStep>();
 
     /// <summary>Unfolds the blocks around <paramref name="parent"/>, so a step selected there has a row.</summary>
     private void Reveal(StepPath parent)
@@ -522,8 +674,15 @@ public sealed class MacroEditor
             new(MacroEditor.Parent(path), path.Indices[^1], path.Indices[^1], isBlockEnd);
     }
 
-    /// <summary>Inserts <see cref="Step"/> at <see cref="At"/>, or removes it from there.</summary>
-    private sealed record Op(bool Insert, StepPath At, MacroStep Step);
+    /// <summary>
+    /// Inserts <see cref="Steps"/> in order with the first at <see cref="At"/>, or removes them from there. One
+    /// operation copies the list once, so a recording of thousands of steps goes in or out at once.
+    /// </summary>
+    private sealed record Op(bool Insert, StepPath At, MacroStep[] Steps)
+    {
+        public StepList ApplyTo(StepList steps) =>
+            Insert ? StepTree.InsertRange(steps, At, Steps) : StepTree.RemoveRange(steps, At, Steps.Length);
+    }
 
     private sealed record Entry(Op[] Ops, Selection? Before, Selection? After);
 }
