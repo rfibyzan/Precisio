@@ -257,4 +257,26 @@ public class MacroRecorderTests
 
         bytes.Should().BeLessThanOrEqualTo(MacroFile.MaxBytes);
     }
+
+    [Fact]
+    public void A_last_press_that_cannot_press_a_button_is_kept()
+    {
+        // The button was pressed without a press of its own (a screen reader): keep the user's right click.
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Button(T(1), MouseButton.Right, down: true, At(9, 9)));
+        recorder.Add(RecordedEvent.Button(T(2), MouseButton.Right, down: false, At(9, 9)));
+
+        recorder.Finish(dropLastPress: true)
+            .Should().Equal(Wait(1), MouseDown(MouseButton.Right, At(9, 9)), Wait(1), MouseUp(MouseButton.Right, At(9, 9)));
+    }
+
+    [Fact]
+    public void Stopping_with_Enter_on_Precisio_s_button_drops_that_key_press()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Key(T(1), Keys.A, down: true));
+        recorder.Add(RecordedEvent.Key(T(2), new Key(0x0D), down: true));
+
+        recorder.Finish(dropLastPress: true).Should().Equal(Wait(1), Down(Keys.A));
+    }
 }

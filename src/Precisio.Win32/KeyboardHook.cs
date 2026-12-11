@@ -22,28 +22,19 @@ public sealed unsafe class KeyboardHook : IDisposable
     public KeyboardHook(Func<KeyboardEvent, bool> onKey)
     {
         _onKey = onKey;
-        _thread = new HookThread(WINDOWS_HOOK_ID.WH_KEYBOARD_LL, Callback, "Precisio keyboard hook");
+        _thread = new HookThread(WINDOWS_HOOK_ID.WH_KEYBOARD_LL, OnEvent, "Precisio keyboard hook");
     }
 
     public void Dispose() => _thread.Dispose();
 
-    private LRESULT Callback(int code, WPARAM wParam, LPARAM lParam)
+    private bool OnEvent(WPARAM wParam, LPARAM lParam)
     {
-        if (code == PInvoke.HC_ACTION)
-        {
-            // Taken first: a recording's timing is when the key happened, not when it was looked at.
-            long timestamp = Stopwatch.GetTimestamp();
-            var info = (KBDLLHOOKSTRUCT*)lParam.Value;
-            bool down = wParam.Value is PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN;
-            var e = new KeyboardEvent(
-                new Key((ushort)info->vkCode), down, info->dwExtraInfo == InputTag.Value, info->time, timestamp);
-            if (_onKey(e))
-            {
-                return new LRESULT(1);
-            }
-        }
-
-        return PInvoke.CallNextHookEx(_thread.Hook, code, wParam, lParam);
+        // Taken first: a recording's timing is when the key happened, not when it was looked at.
+        long timestamp = Stopwatch.GetTimestamp();
+        var info = (KBDLLHOOKSTRUCT*)lParam.Value;
+        bool down = wParam.Value is PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN;
+        return _onKey(new KeyboardEvent(
+            new Key((ushort)info->vkCode), down, info->dwExtraInfo == InputTag.Value, info->time, timestamp));
     }
 }
 

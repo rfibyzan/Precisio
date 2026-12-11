@@ -26,6 +26,8 @@ public sealed class MacroRecorder
     public const int MaxSteps = 350_000;
 
     private const int WheelDelta = 120;
+    private const int SpaceKey = 0x20;
+    private const int EnterKey = 0x0D;
 
     private readonly long _start;
     private readonly long _ticksPerSecond;
@@ -42,7 +44,7 @@ public sealed class MacroRecorder
     private int _wheel;
     private int _horizontalWheel;
 
-    /// <summary>Index of the last button or key press, or -1.</summary>
+    /// <summary>Index of the last press that can push a button (left click, Space, Enter), or -1.</summary>
     private int _lastPress = -1;
 
     /// <param name="startTimestamp">When recording began, in the events' clock.</param>
@@ -92,7 +94,7 @@ public sealed class MacroRecorder
             _steps.Add(new WaitStep(Math.Min(left, MacroStep.MaxDurationUs)));
         }
 
-        if (e.Kind is RecordedKind.ButtonDown or RecordedKind.KeyDown)
+        if (PushesButton(e))
         {
             _lastPress = _steps.Count;
         }
@@ -103,8 +105,8 @@ public sealed class MacroRecorder
 
     /// <summary>The steps recorded so far, with no Wait after the last.</summary>
     /// <param name="dropLastPress">
-    /// Recording was stopped with Precisio's own button: leave out the press on it, the last button or key press,
-    /// and everything after.
+    /// Recording was stopped with Precisio's own button: leave out the press on it, the last left click, Space or
+    /// Enter, and everything after.
     /// </param>
     public StepList Finish(bool dropLastPress)
     {
@@ -183,6 +185,13 @@ public sealed class MacroRecorder
                 break;
         }
     }
+
+    private static bool PushesButton(RecordedEvent e) => e.Kind switch
+    {
+        RecordedKind.ButtonDown => e.Data == (int)MouseButton.Left,
+        RecordedKind.KeyDown => e.Data is SpaceKey or EnterKey,
+        _ => false,
+    };
 
     private long ToMicroseconds(long timestamp)
     {

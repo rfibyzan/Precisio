@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Windows.Win32;
+using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Precisio.Win32;
@@ -10,24 +11,29 @@ namespace Precisio.Win32;
 /// the UI thread is busy.
 /// </summary>
 /// <remarks>
-/// Windows passes input on, and may remove the hook, when the hook does not answer in time. The callback runs on
+/// Windows passes input on, and may remove the hook, when the hook does not answer in time. The handler runs on
 /// this thread and must return at once.
 /// </remarks>
 internal sealed class HookThread : IDisposable
 {
     /// <summary>Kept in a field so the garbage collector does not free it while Windows still calls it.</summary>
     private readonly HOOKPROC _callback;
+    private readonly Func<WPARAM, LPARAM, bool> _handler;
     private readonly WINDOWS_HOOK_ID _id;
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _started = new();
+    private UnhookWindowsHookExSafeHandle? _hook;
     private uint _threadId;
     private int _startError;
 
+    /// <param name="handler">Called with each event's message and data; returns <c>true</c> to swallow it.</param>
     /// <exception cref="Win32Exception">Windows refused the hook.</exception>
-    public HookThread(WINDOWS_HOOK_ID id, HOOKPROC callback, string name)
+    public HookThread(WINDOWS_HOOK_ID id, Func<WPARAM, LPARAM, bool> handler, string name)
     {
+        // Everything the callback uses is set before the hook exists: it can fire before this constructor returns.
         _id = id;
-        _callback = callback;
+        _handler = handler;
+        _callback = Callback;
         _thread = new Thread(Run)
         {
             IsBackground = true,
@@ -42,9 +48,6 @@ internal sealed class HookThread : IDisposable
             throw new Win32Exception(_startError);
         }
     }
-
-    /// <summary>The hook, for <c>CallNextHookEx</c>. Set before Windows first calls the callback, on its thread.</summary>
-    public UnhookWindowsHookExSafeHandle? Hook { get; private set; }
 
     public void Dispose()
     {
@@ -62,9 +65,9 @@ internal sealed class HookThread : IDisposable
         // Gives the thread its message queue now, so Dispose can always post WM_QUIT to it.
         PInvoke.PeekMessage(out _, default, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_NOREMOVE);
 
-        using UnhookWindowsHookExSafeHandle hook = PInvoke.SetWindowsHookEx(_id, _callback, PInvoke.GetModuleHandle((string?)null), 0);
-        Hook = hook;
-        if (hook.IsInvalid)
+        // Windows calls the hook only from inside this thread's GetMessage, so _hook is set before it first runs.
+        _hook = PInvoke.SetWindowsHookEx(_id, _callback, PInvoke.GetModuleHandle((string?)null), 0);
+        if (_hook.IsInvalid)
         {
             _startError = Marshal.GetLastPInvokeError();
             _started.Set();
@@ -73,9 +76,21 @@ internal sealed class HookThread : IDisposable
 
         _started.Set();
 
-        // Windows calls the hook from inside GetMessage; there is nothing to dispatch.
+        // There is nothing to dispatch.
         while (PInvoke.GetMessage(out _, default, 0, 0) > 0)
         {
         }
+
+        _hook.Dispose();
+    }
+
+    private LRESULT Callback(int code, WPARAM wParam, LPARAM lParam)
+    {
+        if (code == PInvoke.HC_ACTION && _handler(wParam, lParam))
+        {
+            return new LRESULT(1);
+        }
+
+        return PInvoke.CallNextHookEx(_hook, code, wParam, lParam);
     }
 }
