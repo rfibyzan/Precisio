@@ -135,7 +135,11 @@ internal sealed unsafe class StepListView : Window
                 PInvoke.SetFocus(Handle);
                 if (hit >= 0 && hit < _editor.Rows.Count)
                 {
-                    if ((wParam.Value & MK_SHIFT) != 0)
+                    if (OnFoldMark(hit, (short)(lParam.Value & 0xFFFF)))
+                    {
+                        ToggleFold(hit);
+                    }
+                    else if ((wParam.Value & MK_SHIFT) != 0)
                     {
                         ExtendTo(hit);
                     }
@@ -211,6 +215,12 @@ internal sealed unsafe class StepListView : Window
             return true;
         }
 
+        if (key is 0x25 or 0x27 && _editor.Selected >= 0 && PInvoke.GetKeyState(0x10) >= 0)
+        {
+            OnFoldKey(key == 0x27);
+            return true;
+        }
+
         int current = Math.Max(_editor.Selected, 0);
         int page = Math.Max(1, ClientHeight() / S(StepRowHeight + RowGap));
         int target = key switch
@@ -232,6 +242,68 @@ internal sealed unsafe class StepListView : Window
         SelectRow(Math.Clamp(target, 0, count - 1));
         return true;
     }
+
+    /// <summary>
+    /// Left folds the active block, or goes to the block around the step; Right unfolds the active block, or goes to
+    /// its first step. Like a tree in Explorer.
+    /// </summary>
+    private void OnFoldKey(bool right)
+    {
+        StepRow row = _editor.Rows[_editor.Selected];
+        bool block = row.Step is BlockStep && !row.IsBlockEnd;
+        if (right)
+        {
+            if (block && row.IsFolded)
+            {
+                ToggleFold(_editor.Selected);
+            }
+            else if (block)
+            {
+                SelectRow(_editor.Selected + 1);
+            }
+
+            return;
+        }
+
+        if (block && !row.IsFolded)
+        {
+            ToggleFold(_editor.Selected);
+        }
+        else if (row.IsBlockEnd)
+        {
+            SelectRow(_editor.Rows.ToList().FindIndex(r => r.Path == row.Path && !r.IsBlockEnd));
+        }
+        else if (row.Depth > 0)
+        {
+            StepPath parent = new(row.Path.Indices.RemoveAt(row.Path.Indices.Length - 1));
+            SelectRow(_editor.Rows.ToList().FindIndex(r => r.Path == parent && !r.IsBlockEnd));
+        }
+    }
+
+    /// <summary>Selects <paramref name="row"/>'s block and folds or unfolds it; the macro does not change.</summary>
+    public void ToggleFold(int row)
+    {
+        if (row != _editor.Selected)
+        {
+            _editor.Select(row);
+        }
+
+        _editor.SetFolded(!_editor.Rows[_editor.Selected].IsFolded);
+        MeasureRows();
+        UpdateScrollbar();
+        SelectionMoved();
+    }
+
+    /// <summary>Whether <paramref name="x"/> is on the fold mark of a block header row.</summary>
+    private bool OnFoldMark(int row, int x)
+    {
+        StepRow r = _editor.Rows[row];
+        int content = FoldMarkRight(r);
+        return r.Step is BlockStep && !r.IsBlockEnd && x >= content - S(18) && x < content;
+    }
+
+    /// <summary>The left edge of a row's chip: the fold mark sits just before it.</summary>
+    private int FoldMarkRight(StepRow row) => S(8) + _numberWidth + S(12) + row.Depth * S(RailSlot);
 
     private void ExtendTo(int row)
     {
@@ -396,6 +468,11 @@ internal sealed unsafe class StepListView : Window
             {
                 name += ", " + subtitle;
             }
+
+            if (row.IsFolded)
+            {
+                name += ", " + Strings.RowFolded;
+            }
         }
 
         PInvoke.SetWindowText(Handle, name);
@@ -479,6 +556,23 @@ internal sealed unsafe class StepListView : Window
         canvas.Text(Strings.EditorEmptyHelp, help, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_WORDBREAK);
     }
 
+    /// <summary>A small chevron: pointing right for a folded block, down for an open one.</summary>
+    private void PaintFoldMark(ref Canvas canvas, float x, float y, bool folded, Rgb color)
+    {
+        float half = S(4);
+        float line = Math.Max(1.25f, S(1) * 1.5f);
+        if (folded)
+        {
+            canvas.Line(x - half / 2, y - half, x + half / 2, y, line, color);
+            canvas.Line(x + half / 2, y, x - half / 2, y + half, line, color);
+        }
+        else
+        {
+            canvas.Line(x - half, y - half / 2, x, y + half / 2, line, color);
+            canvas.Line(x, y + half / 2, x + half, y - half / 2, line, color);
+        }
+    }
+
     private void PaintRow(ref Canvas canvas, StepRow row, bool selected, bool focused, int top, int width)
     {
         Palette p = _palette;
@@ -520,6 +614,11 @@ internal sealed unsafe class StepListView : Window
         }
         else
         {
+            if (row.Step is BlockStep)
+            {
+                PaintFoldMark(ref canvas, content - S(7), top + height / 2f, row.IsFolded, p.MutedForeground);
+            }
+
             RECT chip = new() { left = content, top = top + (height - S(ChipSize)) / 2, right = content + S(ChipSize) };
             chip.bottom = chip.top + S(ChipSize);
             canvas.FillRounded(chip, S(6), selected ? p.Background : p.Muted);

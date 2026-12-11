@@ -19,12 +19,18 @@ public sealed class MacroEditor
 
     private readonly LinkedList<Entry> _undo = new();
     private readonly Stack<Entry> _redo = new();
+
+    /// <summary>
+    /// Folded blocks, by instance: a block that an edit rebuilds is a new instance and shows again, while a block
+    /// that is only moved, duplicated or wrapped keeps its instance and stays folded.
+    /// </summary>
+    private readonly HashSet<BlockStep> _folded = new(ReferenceEqualityComparer.Instance);
     private Selection? _selection;
 
     public MacroEditor(StepList steps)
     {
         Steps = steps ?? throw new ArgumentNullException(nameof(steps));
-        Rows = StepRows.Build(steps);
+        Rows = BuildRows();
         SetSelection(Rows.Count > 0 ? Selection.One(Rows[0].Path, false) : null);
     }
 
@@ -216,8 +222,41 @@ public sealed class MacroEditor
             throw new ArgumentException("A step can only be replaced by an action, or by a block with the same steps.", nameof(step));
         }
 
-        return !old.Equals(step)
-            && Do([new Op(false, path, old), new Op(true, path, step)], selected);
+        if (old.Equals(step))
+        {
+            return false;
+        }
+
+        if (old is BlockStep oldBlock && _folded.Contains(oldBlock))
+        {
+            _folded.Add((BlockStep)step);
+        }
+
+        return Do([new Op(false, path, old), new Op(true, path, step)], selected);
+    }
+
+    /// <summary>Folds or unfolds the block on the active row. Only the view changes: no undo entry, no edit.</summary>
+    /// <returns><c>false</c> if the active row is not a block, or the block is already that way.</returns>
+    public bool SetFolded(bool folded)
+    {
+        if (_selection is not { } selected || StepTree.Get(Steps, selected.At(selected.Active)) is not BlockStep block
+            || _folded.Contains(block) == folded)
+        {
+            return false;
+        }
+
+        if (folded)
+        {
+            _folded.Add(block);
+        }
+        else
+        {
+            _folded.Remove(block);
+        }
+
+        Rows = BuildRows();
+        SetSelection(selected with { IsBlockEnd = false });
+        return true;
     }
 
     /// <summary>Puts the selected steps in a new block (Bungkus) and selects the block.</summary>
@@ -342,8 +381,10 @@ public sealed class MacroEditor
             Steps = op.Insert ? StepTree.Insert(Steps, op.At, op.Step) : StepTree.Remove(Steps, op.At);
         }
 
-        Rows = StepRows.Build(Steps);
+        Rows = BuildRows();
     }
+
+    private IReadOnlyList<StepRow> BuildRows() => StepRows.Build(Steps, _folded.Count == 0 ? null : _folded.Contains);
 
     private void SetSelection(Selection? selection)
     {
@@ -354,6 +395,7 @@ public sealed class MacroEditor
             return;
         }
 
+        Reveal(s.Parent);
         StepPath first = s.At(s.First);
         StepPath last = s.At(s.Last);
         StepPath active = s.At(s.Active);
@@ -365,7 +407,7 @@ public sealed class MacroEditor
                 SelectionStart = i;
             }
 
-            if (row.Path == last && (row.IsBlockEnd || row.Step is not BlockStep))
+            if (row.Path == last && (row.IsBlockEnd || row.IsFolded || row.Step is not BlockStep))
             {
                 SelectionEnd = i;
             }
@@ -374,6 +416,22 @@ public sealed class MacroEditor
             {
                 Selected = i;
             }
+        }
+    }
+
+    /// <summary>Unfolds the blocks around <paramref name="parent"/>, so a step selected there has a row.</summary>
+    private void Reveal(StepPath parent)
+    {
+        bool changed = false;
+        for (int length = 1; length <= parent.Indices.Length; length++)
+        {
+            var block = (BlockStep)StepTree.Get(Steps, new StepPath(parent.Indices[..length]));
+            changed |= _folded.Remove(block);
+        }
+
+        if (changed)
+        {
+            Rows = BuildRows();
         }
     }
 

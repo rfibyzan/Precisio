@@ -234,16 +234,21 @@ internal sealed unsafe partial class EditorWindow
     /// <summary>The list's right-click menu: what can be done with the selected steps.</summary>
     private void OpenRowMenu(int x, int y)
     {
+        StepRow active = _editor.Rows[_editor.Selected];
+        bool block = active.Step is BlockStep;
+        bool folded = active.IsFolded;
         string?[] items =
         [
             Format(Strings.MenuWrapIn, StepText.KindName(StepKind.Repeat)) + "\tCtrl+G",
             Format(Strings.MenuWrapIn, StepText.KindName(StepKind.HoldWhile)),
             Strings.MenuUnwrap + "\tCtrl+Shift+G",
             null,
+            (folded ? Strings.MenuUnfold : Strings.MenuFold) + (folded ? "\tâ†’" : "\tâ†"),
+            null,
             Strings.EditorDuplicate + "\tCtrl+D",
             Strings.EditorDelete + "\tDel",
         ];
-        bool[] enabled = [true, true, _editor.CanUnwrap, true, true, true];
+        bool[] enabled = [true, true, _editor.CanUnwrap, true, block, true, true, true];
         int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, items, new bool[items.Length], enabled, _host.Modal);
         switch (chosen)
         {
@@ -257,9 +262,12 @@ internal sealed unsafe partial class EditorWindow
                 Run(EditorCommand.Unwrap);
                 break;
             case 4:
+                _list.ToggleFold(_editor.Selected);
+                break;
+            case 6:
                 Run(EditorCommand.Duplicate);
                 break;
-            case 5:
+            case 7:
                 Run(EditorCommand.Delete);
                 break;
         }
