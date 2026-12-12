@@ -581,7 +581,6 @@ public sealed class MacroEditor
     /// </summary>
     public int RowOf(StepPath path)
     {
-        ArgumentNullException.ThrowIfNull(path);
         for (int length = path.Indices.Length; length >= 1; length--)
         {
             var prefix = new StepPath(path.Indices[..length]);

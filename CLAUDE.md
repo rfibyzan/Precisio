@@ -68,8 +68,8 @@ Jendela terpisah, dibuka dari tombol ⚙ di title bar jendela utama (di kiri tom
 
 ## Stack
 
-- **Bahasa/runtime:** C# 12, .NET 8 (LTS, dukungan berakhir 10 November 2026; rencanakan pindah ke .NET 10 LTS), target `net8.0-windows`.
-- **Prinsip ringan:** target idle di bawah 10 MB RAM privat dan 0% CPU, satu `.exe` sekitar 2 MB. Ukur RAM privat dan CPU setelah perubahan besar di UI atau timing. Jangan menambah framework UI (WPF, WinForms, WinUI) atau library besar tanpa keputusan eksplisit pemilik proyek. Hasil ukur: WPF 47–64 MB RAM, WinForms 13–14 MB, Win32 + AOT 4,5 MB.
+- **Bahasa/runtime:** C# 14, .NET 10 (LTS, dukungan sampai November 2028), target `net10.0-windows`. `global.json` meminta SDK minimal 10.0.405 (servis Desember 2026, sudah berisi tambalan keamanan).
+- **Prinsip ringan:** target idle di bawah 10 MB RAM privat dan 0% CPU, satu `.exe` sekitar 2 MB. Ukur RAM privat dan CPU setelah perubahan besar di UI atau timing. Jangan menambah framework UI (WPF, WinForms, WinUI) atau library besar tanpa keputusan eksplisit pemilik proyek. Hasil ukur: WPF 47–64 MB RAM, WinForms 13–14 MB, Win32 + AOT 4,5 MB. Setelah pindah ke .NET 10 (Desember 2026): `.exe` 3,28 MB (dari 4,08 MB di .NET 8), RAM privat idle 5,6 MB (dari 6,0 MB), CPU idle 0 ms per 10 detik.
 - **UI:** Win32 murni + **Native AOT** (`PublishAot`), tanpa framework UI.
   - Jendela, kontrol, dan pesan lewat CsWin32 di `Precisio.App` (`NativeMethods.json`: `allowMarshaling: false`, jadi semua tipe blittable dan aman untuk AOT; `CsWin32PlatformTarget` x64 karena `OPENFILENAMEW` berbeda per arsitektur). Kontrol bawaan Windows: `BUTTON` dengan `BS_OWNERDRAW` (fokus, keyboard, dan aksesibilitas dari Windows, gambar dari kita) dan `EDIT` untuk input teks. Navigasi Tab lewat `IsDialogMessage`.
   - Gambar: GDI dengan double-buffering; GDI+ flat API untuk bentuk anti-alias (sudut bulat, lingkaran); teks dengan GDI `DrawText` (ClearType). Lihat `src/Precisio.App/Ui/Canvas.cs`.
@@ -88,7 +88,6 @@ Jendela terpisah, dibuka dari tombol ⚙ di title bar jendela utama (di kiri tom
   - Timing: `HighResolutionClock` di `Precisio.Win32`, yaitu waitable timer `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` yang ditunggu secara blocking di thread latar belakang. Terlambat median ~0,3 ms, CPU di bawah 1%. Jangan memakai spin-wait yang membakar CPU, dan jangan menyalakan `timeBeginPeriod(1)` secara global; itu hanya cadangan bila timer resolusi tinggi tidak tersedia.
 - **Tes:** xUnit + FluentAssertions.
 - **Distribusi:** `dotnet publish` dengan Native AOT, `win-x64`: satu `Precisio.exe` native, tanpa runtime .NET terpasang. Butuh MSVC Build Tools (workload "Desktop development with C++") untuk linker.
-- **Pin keamanan sementara:** `Microsoft.DotNet.ILCompiler` dan `RuntimeFrameworkVersion` dikunci di 8.0.33 karena 8.0.32 terkena GHSA-p3jp-9v83-76w9 (NU1903, jadi build gagal). Hapus pin itu begitu SDK terpasang membawa versi yang sudah diperbaiki. Peringatan "Delete explicit 'Microsoft.DotNet.ILCompiler' package reference" saat publish berasal dari pin ini.
 
 ## Struktur yang direncanakan
 
@@ -119,6 +118,8 @@ dotnet publish src/Precisio.App -c Release -r win-x64
 
 `dotnet publish` (Native AOT) harus berjalan di environment MSVC: dari "x64 Native Tools Command Prompt", atau setelah memanggil `vcvars64.bat`. Kalau `vcvars64.bat` gagal dengan "\Common was unexpected at this time", PATH berisi tanda kurung yang mematahkan skripnya. Jalankan dari `cmd` dengan PATH bersih: System32, Windows, folder `dotnet`, dan `C:\Program Files (x86)\Microsoft Visual Studio\Installer`. `dotnet build` dan `dotnet run` tidak butuh MSVC.
 
+Semua perintah butuh SDK .NET 10 (lihat `global.json`); SDK 8 menolak dengan pesan SDK tidak ditemukan. Bila SDK 10 dipasang tanpa admin lewat `dotnet-install.ps1` ke `%LOCALAPPDATA%\Microsoft\dotnet`, taruh folder itu di depan PATH dan setel `DOTNET_ROOT` ke folder yang sama, termasuk di PATH bersih untuk `vcvars64.bat`.
+
 Menjalankan satu tes: `dotnet test --filter "FullyQualifiedName~NamaKelasTes"`.
 
 Build dan run butuh Windows. Di Linux/macOS hanya `Precisio.Core` dan tesnya yang bisa di-build.
@@ -129,10 +130,10 @@ Sudah dijalankan (solution, empat proyek, paket, dan konfigurasi di bawah sudah 
 
 ```bash
 dotnet new sln -n Precisio
-dotnet new classlib -n Precisio.Core -o src/Precisio.Core -f net8.0
-dotnet new classlib -n Precisio.Win32 -o src/Precisio.Win32 -f net8.0
-dotnet new wpf -n Precisio.App -o src/Precisio.App -f net8.0
-dotnet new xunit -n Precisio.Core.Tests -o tests/Precisio.Core.Tests -f net8.0
+dotnet new classlib -n Precisio.Core -o src/Precisio.Core -f net10.0
+dotnet new classlib -n Precisio.Win32 -o src/Precisio.Win32 -f net10.0
+dotnet new wpf -n Precisio.App -o src/Precisio.App -f net10.0
+dotnet new xunit -n Precisio.Core.Tests -o tests/Precisio.Core.Tests -f net10.0
 dotnet new gitignore
 dotnet sln add src/Precisio.Core/Precisio.Core.csproj src/Precisio.Win32/Precisio.Win32.csproj src/Precisio.App/Precisio.App.csproj tests/Precisio.Core.Tests/Precisio.Core.Tests.csproj
 dotnet add src/Precisio.Win32 reference src/Precisio.Core
@@ -145,9 +146,9 @@ dotnet add tests/Precisio.Core.Tests package FluentAssertions --version 7.2.0
 
 Langkah manual setelahnya:
 
-- `src/Precisio.Win32/Precisio.Win32.csproj`: ganti `TargetFramework` menjadi `net8.0-windows` (template `classlib` tidak menerima `-f net8.0-windows`) dan tambahkan `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` (wajib untuk kode hasil CsWin32).
+- `src/Precisio.Win32/Precisio.Win32.csproj`: ganti `TargetFramework` menjadi `net10.0-windows` (template `classlib` tidak menerima `-f net10.0-windows`) dan tambahkan `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` (wajib untuk kode hasil CsWin32).
 - `src/Precisio.Win32/NativeMethods.txt`: daftar API Win32 yang dibuatkan CsWin32, satu nama per baris. Tambahkan nama baru di sini, jangan menulis `[DllImport]` manual. Nama yang salah muncul sebagai warning, jadi build gagal.
-- `src/Precisio.App/app.manifest` dengan `dpiAwareness` `PerMonitorV2`, dipasang lewat `<ApplicationManifest>` di csproj, ditambah dependensi Common Controls 6. Template `wpf` sudah otomatis menghasilkan `net8.0-windows`; setelah itu hapus file XAML dan `UseWPF`, lalu tambahkan `PublishAot`, `InvariantGlobalization`, `AllowUnsafeBlocks`, serta `NativeMethods.txt` dan `NativeMethods.json` milik App.
+- `src/Precisio.App/app.manifest` dengan `dpiAwareness` `PerMonitorV2`, dipasang lewat `<ApplicationManifest>` di csproj, ditambah dependensi Common Controls 6. Template `wpf` sudah otomatis menghasilkan `net10.0-windows`; setelah itu hapus file XAML dan `UseWPF`, lalu tambahkan `PublishAot`, `InvariantGlobalization`, `AllowUnsafeBlocks`, serta `NativeMethods.txt` dan `NativeMethods.json` milik App.
 - `Directory.Build.props` di root: `Nullable=enable`, `TreatWarningsAsErrors=true`, `LangVersion=latest`.
 - Hapus `Class1.cs` bawaan template.
 
