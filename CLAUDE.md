@@ -118,7 +118,7 @@ dotnet publish src/Precisio.App -c Release -r win-x64
 
 `dotnet publish` (Native AOT) harus berjalan di environment MSVC: dari "x64 Native Tools Command Prompt", atau setelah memanggil `vcvars64.bat`. Kalau `vcvars64.bat` gagal dengan "\Common was unexpected at this time", PATH berisi tanda kurung yang mematahkan skripnya. Jalankan dari `cmd` dengan PATH bersih: System32, Windows, folder `dotnet`, dan `C:\Program Files (x86)\Microsoft Visual Studio\Installer`. `dotnet build` dan `dotnet run` tidak butuh MSVC.
 
-Semua perintah butuh SDK .NET 10 (lihat `global.json`); SDK 8 menolak dengan pesan SDK tidak ditemukan. Bila SDK 10 dipasang tanpa admin lewat `dotnet-install.ps1` ke `%LOCALAPPDATA%\Microsoft\dotnet`, taruh folder itu di depan PATH dan setel `DOTNET_ROOT` ke folder yang sama, termasuk di PATH bersih untuk `vcvars64.bat`.
+Semua perintah butuh SDK .NET 10 di `C:\Program Files\dotnet` (lihat `global.json`); SDK yang lebih lama menolak dengan pesan "A compatible .NET SDK was not found".
 
 Menjalankan satu tes: `dotnet test --filter "FullyQualifiedName~NamaKelasTes"`.
 
