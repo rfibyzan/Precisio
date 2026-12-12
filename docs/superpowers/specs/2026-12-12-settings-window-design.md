@@ -2,6 +2,8 @@
 
 Tanggal: 2026-12-12. Status: pemilik proyek memilih B ("ingat juga nilai tab") dan menyerahkan sisanya ("kerjakan dengan pilihan kamu").
 
+> Catatan: cara membuka Pengaturan di sini (jendela terpisah) sudah diganti oleh `2026-12-12-settings-in-main-window-design.md`: Pengaturan sekarang halaman di dalam jendela utama. Isi dan aturan simpannya tetap.
+
 Bagian 2 dari 5 pekerjaan "tray dan pengaturan" (lihat `2026-12-11-custom-title-bar-design.md`). Dirilis bersama title bar custom: tombol ⚙ baru muncul sekarang.
 
 ## Maksud
