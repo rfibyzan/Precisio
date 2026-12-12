@@ -55,6 +55,7 @@ internal sealed unsafe class TitleBar
     private HWND _hot;
     private bool _active = true;
     private bool _pinned;
+    private bool _settingsActive;
     private bool _minimizesToTray;
     private uint _dpi = 96;
     private int _clientWidth;
@@ -114,6 +115,20 @@ internal sealed unsafe class TitleBar
         }
     }
 
+    /// <summary>Whether ⚙ shows as on, while the window shows Pengaturan.</summary>
+    public bool SettingsActive
+    {
+        get => _settingsActive;
+        set
+        {
+            _settingsActive = value;
+            if (Find(TitleButtons.Settings) is { } settings)
+            {
+                PInvoke.InvalidateRect(settings, (RECT*)null, false);
+            }
+        }
+    }
+
     /// <summary>Whether Minimize hides the window in the tray. Sets the button's accessible name and tooltip.</summary>
     public bool MinimizesToTray
     {
@@ -135,6 +150,15 @@ internal sealed unsafe class TitleBar
         {
             PInvoke.EnableWindow(button, enabled);
             PInvoke.InvalidateRect(button, (RECT*)null, false);
+        }
+    }
+
+    /// <summary>Moves the keyboard focus to one of the bar's buttons.</summary>
+    public void Focus(TitleButtons kind)
+    {
+        if (Find(kind) is { } button)
+        {
+            PInvoke.SetFocus(button);
         }
     }
 
@@ -361,6 +385,8 @@ internal sealed unsafe class TitleBar
         bool focusRing = (state & Native.ODS_FOCUS) != 0 && (state & Native.ODS_NOFOCUSRECT) == 0;
         float radius = F(6);
 
+        // Pin while pinned and ⚙ while Pengaturan shows look pressed in; a disabled button never does.
+        bool on = !disabled && ((kind == TitleButtons.Pin && _pinned) || (kind == TitleButtons.Settings && _settingsActive));
         Rgb? fill = null;
         Rgb ink = p.MutedForeground;
         if (kind == TitleButtons.Close && (hot || pressed))
@@ -368,12 +394,12 @@ internal sealed unsafe class TitleBar
             fill = p.Destructive;
             ink = p.DestructiveForeground;
         }
-        else if (pressed || (kind == TitleButtons.Pin && _pinned && hot))
+        else if (pressed || (on && hot))
         {
             fill = p.Input;
             ink = p.Foreground;
         }
-        else if (hot || (kind == TitleButtons.Pin && _pinned))
+        else if (hot || on)
         {
             fill = p.Secondary;
             ink = p.Foreground;
