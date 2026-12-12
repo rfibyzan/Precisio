@@ -305,7 +305,10 @@ internal sealed unsafe class SettingsPage : Window
 
         PInvoke.SetWindowPos(Handle, default, 0, top, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        Layout();
+
+        // No height callback: the main window lays itself out next, and on a DPI change it must size itself once,
+        // to the rectangle Windows suggests, not first at its old place.
+        Layout(notify: false);
         RedrawAll();
     }
 
@@ -444,7 +447,7 @@ internal sealed unsafe class SettingsPage : Window
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
-    private void Layout()
+    private void Layout(bool notify = true)
     {
         int oldHeight = PageHeight;
         HDC measureDc = PInvoke.CreateCompatibleDC(default);
@@ -461,7 +464,7 @@ internal sealed unsafe class SettingsPage : Window
 
         PInvoke.SetWindowPos(Handle, default, 0, 0, S(ClientWidth), PageHeight,
             SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        if (oldHeight != 0 && oldHeight != PageHeight)
+        if (notify && oldHeight != 0 && oldHeight != PageHeight)
         {
             _heightChanged();
         }
