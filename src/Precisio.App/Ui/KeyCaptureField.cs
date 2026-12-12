@@ -8,8 +8,9 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Precisio.App.Ui;
 
 /// <summary>
-/// A field that records a key or a combination: click it, press the keys, and the chord is set once they are all
-/// released. Tab and Esc keep their usual meaning. Knows nothing about macros, so the hotkey settings can reuse it.
+/// A field that records a key or a combination: click it (or press Space or Enter on it), press the keys, and the
+/// chord is set once they are all released. Then it stops listening until it is clicked again. Tab and Esc keep their
+/// usual meaning. Knows nothing about macros, so the hotkey settings can reuse it.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class KeyCaptureField : Window
@@ -19,12 +20,18 @@ internal sealed unsafe class KeyCaptureField : Window
     private const uint DLGC_WANTALLKEYS = 0x0004;
     private const uint DLGC_WANTCHARS = 0x0080;
     private const ushort VK_TAB = 0x09;
+    private const ushort VK_RETURN = 0x0D;
     private const ushort VK_ESCAPE = 0x1B;
+    private const ushort VK_SPACE = 0x20;
+
+    /// <summary>Set in a key message's lParam when the key was already down: an auto-repeat.</summary>
+    private const nint RepeatBit = 1 << 30;
 
     private readonly ChordBuilder _builder = new();
     private readonly Func<string> _label;
     private readonly Action<KeyChord> _changed;
     private KeyChord? _chord;
+    private bool _capturing;
     private Palette _palette;
     private Fonts _fonts;
     private uint _dpi;
@@ -53,6 +60,9 @@ internal sealed unsafe class KeyCaptureField : Window
 
     public HWND Hwnd => Handle;
 
+    /// <summary>Whether the field is waiting for keys: from a click, Space, or Enter until one chord is recorded.</summary>
+    public bool Capturing => _capturing;
+
     /// <summary>The chord shown. Setting it drops a capture in progress and does not call the change callback.</summary>
     public KeyChord? Chord
     {
@@ -60,6 +70,7 @@ internal sealed unsafe class KeyCaptureField : Window
         set
         {
             _builder.Reset();
+            _capturing = false;
             _chord = value;
             UpdateName();
             PInvoke.InvalidateRect(Handle, (RECT*)null, false);
@@ -101,19 +112,28 @@ internal sealed unsafe class KeyCaptureField : Window
 
             case PInvoke.WM_KILLFOCUS:
                 // A capture cut short, for example by Win+R opening Run, changes nothing.
-                _builder.Reset();
-                PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+                EndCapture();
                 return default;
 
             case PInvoke.WM_LBUTTONDOWN:
                 PInvoke.SetFocus(Handle);
+                BeginCapture();
                 return default;
 
             case PInvoke.WM_KEYDOWN:
             case PInvoke.WM_SYSKEYDOWN:
                 var down = new Key((ushort)wParam.Value);
-                if (ChordBuilder.IsCapturable(down))
+                if (!_capturing)
                 {
+                    // Space and Enter start listening, as a click does; the keys that follow are the chord.
+                    if (message == PInvoke.WM_KEYDOWN && down.VirtualKey is VK_SPACE or VK_RETURN)
+                    {
+                        BeginCapture();
+                    }
+                }
+                else if ((lParam.Value & RepeatBit) == 0 && ChordBuilder.IsCapturable(down))
+                {
+                    // Repeats are left out: holding the Enter that started listening must not record Enter.
                     _builder.KeyDown(down);
                 }
 
@@ -121,11 +141,10 @@ internal sealed unsafe class KeyCaptureField : Window
 
             case PInvoke.WM_KEYUP:
             case PInvoke.WM_SYSKEYUP:
-                if (_builder.KeyUp(new Key((ushort)wParam.Value)) is { } chord)
+                if (_capturing && _builder.KeyUp(new Key((ushort)wParam.Value)) is { } chord)
                 {
                     _chord = chord;
-                    UpdateName();
-                    PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+                    EndCapture();
                     _changed(chord);
                 }
 
@@ -138,6 +157,26 @@ internal sealed unsafe class KeyCaptureField : Window
         }
 
         return base.OnMessage(message, wParam, lParam);
+    }
+
+    private void BeginCapture()
+    {
+        if (_capturing)
+        {
+            return;
+        }
+
+        _builder.Reset();
+        _capturing = true;
+        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+    }
+
+    private void EndCapture()
+    {
+        _builder.Reset();
+        _capturing = false;
+        UpdateName();
+        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
     }
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
@@ -194,7 +233,7 @@ internal sealed unsafe class KeyCaptureField : Window
         canvas.StrokeRounded(frame, S(6), focused ? S(2) : Math.Max(1, S(1)), focused ? p.Ring : p.ControlBorder);
 
         int right = client.right - S(12);
-        if (focused)
+        if (_capturing)
         {
             int listeningWidth = canvas.MeasureWidth(Strings.KeyCaptureListening, _fonts.Small);
             var listening = new RECT { left = right - listeningWidth, top = client.top, right = right, bottom = client.bottom };

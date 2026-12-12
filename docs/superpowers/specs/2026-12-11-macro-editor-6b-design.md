@@ -105,9 +105,9 @@ Semua panel memakai kepala yang sama dengan 6a: "LANGKAH n" dan nama jenis. Di b
 
 ## Penangkap tombol (`KeyCaptureField`)
 
-Sesuai desain "Field Tombol": kolom setinggi 44 dengan tombol-tombol sebagai "kbd", teks "Menunggu tombol…" saat fokus, Help, lalu Select "Atau pilih dari daftar…".
+Sesuai desain "Field Tombol": kolom setinggi 44 dengan tombol-tombol sebagai "kbd", teks "Menunggu tombol…" selama menangkap, Help, lalu Select "Atau pilih dari daftar…".
 
-- **Menangkap.** Saat kolom fokus, `WM_KEYDOWN` dan `WM_SYSKEYDOWN` dikumpulkan selama ada tombol yang masih ditekan. Kombinasi diterapkan saat semua tombol dilepas. Urutannya: pengubah dulu (Ctrl, Shift, Alt, Win), lalu tombol lain sesuai urutan tekan, maksimal 5. Jadi `Ctrl` ditahan lalu `S` menghasilkan "Ctrl+S". `Shift` sendirian menghasilkan "Shift".
+- **Menangkap.** Tangkapan dimulai saat kolom diklik, atau saat `Space`/`Enter` ditekan di kolom yang fokus, dan berhenti setelah satu kombinasi diterapkan; tombol berikutnya tidak mengubah isi sampai kolom diklik lagi (perbaikan 12 Desember 2026: sebelumnya kolom terus menangkap selama fokus, sehingga tombol berikutnya mengganti isinya). Pengulangan tombol yang ditahan diabaikan, jadi `Enter` yang memulai tangkapan tidak ikut terekam. Selama menangkap, `WM_KEYDOWN` dan `WM_SYSKEYDOWN` dikumpulkan selama ada tombol yang masih ditekan. Kombinasi diterapkan saat semua tombol dilepas. Urutannya: pengubah dulu (Ctrl, Shift, Alt, Win), lalu tombol lain sesuai urutan tekan, maksimal 5. Jadi `Ctrl` ditahan lalu `S` menghasilkan "Ctrl+S". `Shift` sendirian menghasilkan "Shift".
 - **Tidak ditangkap, tetap bekerja seperti biasa:** `Tab` / `Shift+Tab` (pindah fokus) dan `Esc`. `F6`, `F8`, `F9` memang tidak pernah sampai ke kolom, karena ditelan hook hotkey. Keempatnya, ditambah tombol lain yang jarang ada di keyboard (`F13`–`F24`, `Pause`, `PrintScreen`, `Menu`, tombol kiri/kanan khusus seperti `RightCtrl`), dipilih dari daftar.
 - **Aturan daftar** (*keputusan Claude*):
   - **Tombol biasa** dari daftar mengganti tombol utama, dan pengubahnya dipertahankan. Isi "Ctrl+A" lalu memilih `F6` menghasilkan "Ctrl+F6".
@@ -139,7 +139,7 @@ Sekarang `TranslateShortcut` menangkap pintasan editor sebelum kontrol yang foku
 - `Ctrl+S` menerapkan isian kolom dulu bila sah, lalu menyimpan. Bila isiannya salah, macro disimpan tanpa isian itu dan kolom tetap merah.
 - `Ctrl+D` menerapkan isian dulu, lalu menduplikat.
 
-**Di penangkap tombol:** semua tombol ditangkap, termasuk `Ctrl+S`, `Del`, dan `Ctrl+Z`. Pengecualiannya `Tab`/`Shift+Tab` dan `Esc`, ditambah `F6`/`F8`/`F9`, yang ditelan hook.
+**Di penangkap tombol, selama menangkap:** semua tombol ditangkap, termasuk `Ctrl+S`, `Del`, dan `Ctrl+Z`. Pengecualiannya `Tab`/`Shift+Tab` dan `Esc`, ditambah `F6`/`F8`/`F9`, yang ditelan hook. Saat kolom fokus tapi tidak menangkap, pintasan editor bekerja seperti di tombol biasa.
 
 **Di Select, Segmented, dan tombol:** pintasan editor bekerja seperti sekarang. Pengecualiannya panah, yang milik kontrol pilihan.
 

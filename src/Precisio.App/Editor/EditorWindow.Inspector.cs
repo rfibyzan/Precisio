@@ -286,7 +286,7 @@ internal sealed unsafe partial class EditorWindow
     }
 
     private ShortcutFocus FocusKind(HWND focus) =>
-        focus == _keyCapture.Hwnd ? ShortcutFocus.KeyCapture
+        focus == _keyCapture.Hwnd && _keyCapture.Capturing ? ShortcutFocus.KeyCapture
         : IsInspectorEdit(focus) ? ShortcutFocus.TextField
         : ShortcutFocus.Other;
 
