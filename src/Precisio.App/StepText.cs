@@ -54,6 +54,38 @@ internal static class StepText
     }
 
     /// <summary>
+    /// The title of a row that names keyboard keys, split around them so the row can draw the keys as keycaps:
+    /// "Tombol", Ctrl S, "" for "Tombol Ctrl+S". <see cref="Title"/> stays the text screen readers get.
+    /// </summary>
+    /// <returns><c>null</c> for a row without keys in its title.</returns>
+    public static (string Before, IReadOnlyList<Key> Keys, string After)? TitleKeys(StepRow row)
+    {
+        (string Format, KeyChord Keys)? parts = row switch
+        {
+            { IsBlockEnd: true, Step: HoldWhileStep { Target: HeldKeys held } } => (Strings.RowEndHold, held.Keys),
+            { IsBlockEnd: true } or { IsFolded: true, Run: not null } => null,
+            { Step: KeyStep key } => (Strings.RowKey, key.Keys),
+            { Step: HoldForStep { Target: HeldKeys held } } => (Strings.RowHold, held.Keys),
+            { Step: HoldWhileStep { Target: HeldKeys held } } => (Strings.RowHoldWhile, held.Keys),
+            _ => null,
+        };
+
+        if (parts is not { } found)
+        {
+            return null;
+        }
+
+        int at = found.Format.IndexOf("{0}", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        string before = found.Format[..at].TrimEnd();
+        return (row.IsBlockEnd ? before : Capitalize(before), found.Keys.Keys, found.Format[(at + 3)..].TrimStart());
+    }
+
+    /// <summary>
     /// Upper-cases the first letter. English puts the mouse button first ("Left click"), and the button's name is
     /// lower case because it also goes inside sentences ("Hold left click").
     /// </summary>

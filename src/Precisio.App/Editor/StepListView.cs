@@ -759,6 +759,36 @@ internal sealed unsafe class StepListView : Window
         }
     }
 
+    /// <summary>The row's title on one line, with the keys of a keyboard step drawn as keycaps.</summary>
+    /// <param name="capHeight">How tall a keycap is; it fits the title's line.</param>
+    private void PaintTitle(ref Canvas canvas, StepRow row, RECT rect, HFONT font, Rgb ink, bool selected, int capHeight)
+    {
+        if (StepText.TitleKeys(row) is not { } parts)
+        {
+            canvas.Label(StepText.Title(row), rect, font, ink);
+            return;
+        }
+
+        Palette p = _palette;
+        int x = rect.left;
+        if (parts.Before.Length > 0)
+        {
+            int width = Math.Min(canvas.MeasureWidth(parts.Before, font) + S(2), rect.right - x);
+            canvas.Label(parts.Before, rect with { right = x + width }, font, ink);
+            x += width + S(4);
+        }
+
+        // On a selected row the background is the keycaps' usual fill, so they turn light there.
+        Rgb fill = selected ? p.Background : p.Muted;
+        int centerY = (rect.top + rect.bottom) / 2;
+        x = Keycaps.Paint(ref canvas, parts.Keys, x, centerY, rect.right, capHeight, _fonts.Tiny, fill, p.Border,
+            p.Foreground, _dpi);
+        if (parts.After.Length > 0 && x + S(6) < rect.right)
+        {
+            canvas.Label(parts.After, rect with { left = x + S(6) }, font, ink);
+        }
+    }
+
     private void PaintRow(ref Canvas canvas, StepRow row, bool selected, bool focused, bool playing, int top, int width)
     {
         Palette p = _palette;
@@ -796,7 +826,7 @@ internal sealed unsafe class StepListView : Window
             canvas.Line(rail, top - S(RowGap), rail, middle, line, p.Border);
             canvas.Line(rail, middle, rail + S(12), middle, line, p.Border);
             RECT label = new() { left = content + S(RailSlot), top = top, right = width - S(8), bottom = top + height };
-            canvas.Label(StepText.Title(row), label, _fonts.Small, p.MutedForeground);
+            PaintTitle(ref canvas, row, label, _fonts.Small, p.MutedForeground, selected, S(18));
         }
         else
         {
@@ -825,7 +855,7 @@ internal sealed unsafe class StepListView : Window
             if (subtitle is null)
             {
                 RECT title = new() { left = textLeft, top = top, right = right, bottom = top + height };
-                canvas.Label(StepText.Title(row), title, _fonts.Body, p.Foreground);
+                PaintTitle(ref canvas, row, title, _fonts.Body, p.Foreground, selected, S(20));
             }
             else
             {
@@ -834,7 +864,7 @@ internal sealed unsafe class StepListView : Window
                 int textTop = top + (height - titleHeight - subtitleHeight) / 2;
                 RECT title = new() { left = textLeft, top = textTop, right = right, bottom = textTop + titleHeight };
                 RECT second = new() { left = textLeft, top = title.bottom, right = right, bottom = title.bottom + subtitleHeight };
-                canvas.Label(StepText.Title(row), title, _fonts.Body, p.Foreground);
+                PaintTitle(ref canvas, row, title, _fonts.Body, p.Foreground, selected, S(20));
                 canvas.Label(subtitle, second, _fonts.Small, p.MutedForeground);
             }
         }

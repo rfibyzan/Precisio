@@ -87,7 +87,7 @@ internal static unsafe class Program
     /// The auto clicker stamps its input with <see cref="InputTag"/>. Dropping those clicks when they land on
     /// Precisio's own windows means a click at the cursor never presses Stop, Start or anything else here.
     /// </summary>
-    private static bool IsOwnSyntheticClick(uint message)
+    internal static bool IsOwnSyntheticClick(uint message)
     {
         bool isClick = message is (>= PInvoke.WM_LBUTTONDOWN and <= PInvoke.WM_MBUTTONDBLCLK)
             or (>= PInvoke.WM_XBUTTONDOWN and <= PInvoke.WM_XBUTTONDBLCLK)

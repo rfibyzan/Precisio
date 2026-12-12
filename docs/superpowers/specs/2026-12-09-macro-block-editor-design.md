@@ -179,7 +179,7 @@ Jendela terpisah, dibuka dari tab Macro lewat "Edit langkah…" atau "Baru". Uku
 
 ```
 ┌ Editor Macro · isi-formulir.precisio • belum disimpan ──────────────────┐
-│ [+ Tambah langkah Ins] [Rekam di sini F8]     [Uji putar F9] [Simpan ^S] │
+│ [+ Tambah langkah] [Rekam di sini F8]         [Uji putar F9] [Simpan ^S] │
 ├──────────────────────────────────┬──────────────────────────────────────┤
 │ Langkah          9 langkah · 13 dtk │ LANGKAH 3                         │
 │  1  ⏱ Wait 1 dtk                 │ Tahan selama                         │
@@ -202,7 +202,7 @@ Jendela terpisah, dibuka dari tab Macro lewat "Edit langkah…" atau "Baru". Uku
 - Selama Uji putar, baris yang sedang berjalan disorot. Pembaruan dibatasi beberapa kali per detik, seperti status auto clicker.
 
 ### Menyusun
-- **Tambah langkah (`Ins`):** menu berisi semua jenis langkah, termasuk Wait, Tahan selama, Ulangi, dan Tahan sambil. Langkah baru disisipkan setelah langkah terpilih, di tingkat yang sama. Kalau yang terpilih adalah judul blok, langkah masuk sebagai anak pertamanya.
+- **Tambah langkah (`Ins`, pintasan ini tidak ditulis di tombolnya):** menu berisi semua jenis langkah, termasuk Wait, Tahan selama, Ulangi, dan Tahan sambil. Langkah baru disisipkan setelah langkah terpilih, di tingkat yang sama. Kalau yang terpilih adalah judul blok, langkah masuk sebagai anak pertamanya.
 - **Bungkus (`Ctrl+G`):** pilih satu atau beberapa langkah berurutan, lalu bungkus dengan Ulangi atau Tahan sambil. **Buka bungkus** mengeluarkan isinya lagi.
 - **Pilih banyak:** `Shift+klik` / `Shift+↑↓` untuk langkah berurutan di tingkat yang sama.
 - **Pindah:** `Alt+↑/↓` atau seret pegangan baris. Memindah melewati batas blok berarti masuk atau keluar dari blok.

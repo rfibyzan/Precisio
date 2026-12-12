@@ -385,20 +385,20 @@ internal sealed unsafe partial class EditorWindow
         else if (id == _mouseButtonSelect.Id)
         {
             MouseButton button = PopupChoice.Choose(Handle, _mouseButtonSelect.Hwnd,
-                [.. Enum.GetValues<MouseButton>().Select(b => (b, MouseButtonName(b)))], shown.Button, _dpi, _host.Modal);
+                [.. Enum.GetValues<MouseButton>().Select(b => (b, MouseButtonName(b)))], shown.Button, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { Button = button });
         }
         else if (id == _clickActionSelect.Id)
         {
             ClickAction action = PopupChoice.Choose(Handle, _clickActionSelect.Hwnd,
-                [.. Enum.GetValues<ClickAction>().Select(a => (a, ClickActionName(a)))], shown.ClickAction, _dpi, _host.Modal);
+                [.. Enum.GetValues<ClickAction>().Select(a => (a, ClickActionName(a)))], shown.ClickAction, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { ClickAction = action });
         }
         else if (id == _unitSelect.Id)
         {
             // The number stays as typed: "2" ms becomes "2" dtk, as with any number-and-unit field.
             DurationUnit unit = PopupChoice.Choose(Handle, _unitSelect.Hwnd,
-                [.. Enum.GetValues<DurationUnit>().Select(u => (u, UnitName(u)))], shown.Unit, _dpi, _host.Modal);
+                [.. Enum.GetValues<DurationUnit>().Select(u => (u, UnitName(u)))], shown.Unit, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { Unit = unit });
         }
         else if (id == _keyList.Id)
@@ -448,7 +448,7 @@ internal sealed unsafe partial class EditorWindow
         }
 
         bool[] isChecked = [.. keys.Select(k => k is { IsModifier: true } key && chord.Keys.Contains(key))];
-        int chosen = PopupChoice.ChooseIndex(Handle, _keyList.Hwnd, [.. items], isChecked, _dpi, _host.Modal);
+        int chosen = PopupChoice.ChooseIndex(Handle, _keyList.Hwnd, [.. items], isChecked, _palette, _fonts, _host.Modal);
         return chosen >= 0 ? keys[chosen] : null;
     }
 

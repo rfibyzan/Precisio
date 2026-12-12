@@ -19,13 +19,14 @@ internal abstract unsafe class Window
     /// <summary>Set when a message handler throws; the message loop reports it and exits.</summary>
     public static Exception? UnhandledException { get; private set; }
 
-    protected static void RegisterClass(string name, HCURSOR cursor)
+    protected static void RegisterClass(string name, HCURSOR cursor, WNDCLASS_STYLES style = 0)
     {
         fixed (char* className = name)
         {
             var windowClass = new WNDCLASSEXW
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW),
+                style = style,
                 lpfnWndProc = &WindowProcedure,
                 hInstance = Instance,
                 hCursor = cursor,

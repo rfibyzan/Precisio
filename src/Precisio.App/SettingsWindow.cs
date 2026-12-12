@@ -368,7 +368,7 @@ internal sealed unsafe class SettingsWindow : Window
             }
 
             // The owner already waits (its modal depth is up), so the menu needs no more than its own loop.
-            int index = PopupChoice.ChooseIndex(Handle, _languageSelect.Hwnd, names, chosen, _dpi, show => show());
+            int index = PopupChoice.ChooseIndex(Handle, _languageSelect.Hwnd, names, chosen, _palette, _fonts, show => show());
             if (index >= 0)
             {
                 _language = s_languages[index];

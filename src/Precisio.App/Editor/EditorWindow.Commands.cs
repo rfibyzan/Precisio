@@ -275,7 +275,7 @@ internal sealed unsafe partial class EditorWindow
         (int x, int y) = _list.RowAnchor(_editor.Selected);
         StepKind[] kinds = [StepKind.Repeat, StepKind.HoldWhile];
         int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, [.. kinds.Select(StepText.KindName)], new bool[kinds.Length], null,
-            _host.Modal);
+            _palette, _fonts, _host.Modal);
         if (chosen >= 0)
         {
             WrapIn(kinds[chosen]);
@@ -310,13 +310,14 @@ internal sealed unsafe partial class EditorWindow
             Format(Strings.MenuWrapIn, StepText.KindName(StepKind.HoldWhile)),
             Strings.MenuUnwrap + "\tCtrl+Shift+G",
             null,
-            (folded ? Strings.MenuUnfold : Strings.MenuFold) + (folded ? "\tâ†’" : "\tâ†"),
+            (folded ? Strings.MenuUnfold : Strings.MenuFold) + (folded ? "\t\u2192" : "\t\u2190"),
             null,
             Strings.EditorDuplicate + "\tCtrl+D",
             Strings.EditorDelete + "\tDel",
         ];
         bool[] enabled = [true, true, _editor.CanUnwrap, true, block, true, true, true];
-        int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, items, new bool[items.Length], enabled, _host.Modal);
+        int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, items, new bool[items.Length], enabled, _palette, _fonts,
+            _host.Modal);
         switch (chosen)
         {
             case 0:
@@ -376,25 +377,14 @@ internal sealed unsafe partial class EditorWindow
     /// <returns>The kind picked from the Tambah menu, or <c>null</c> if the user dismissed it.</returns>
     private StepKind? ChooseKind()
     {
-        HMENU menu = PInvoke.CreatePopupMenu();
+        var items = new string?[s_addMenu.Length];
         for (int i = 0; i < s_addMenu.Length; i++)
         {
-            if (s_addMenu[i] is not { } kind)
-            {
-                PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
-                continue;
-            }
-
-            fixed (char* text = StepText.KindName(kind))
-            {
-                PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_STRING, (nuint)(i + 1), text);
-            }
+            items[i] = s_addMenu[i] is { } kind ? StepText.KindName(kind) : null;
         }
 
-        PInvoke.GetWindowRect(_add.Hwnd, out RECT anchor);
-        int chosen = _host.Modal(() => (int)PInvoke.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD,
-            anchor.left, anchor.bottom + S(4), Handle, null));
-        PInvoke.DestroyMenu(menu);
-        return chosen > 0 ? s_addMenu[chosen - 1] : null;
+        int chosen = PopupChoice.ChooseIndex(Handle, _add.Hwnd, items, new bool[items.Length], _palette, _fonts,
+            _host.Modal);
+        return chosen >= 0 ? s_addMenu[chosen] : null;
     }
 }

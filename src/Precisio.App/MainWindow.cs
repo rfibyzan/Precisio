@@ -801,7 +801,7 @@ internal sealed unsafe partial class MainWindow : Window
 
     private T Choose<T>(OwnerButton anchor, (T Value, string Text)[] options, T current)
         where T : struct, Enum =>
-        PopupChoice.Choose(Handle, anchor.Hwnd, options, current, _dpi, Modal);
+        PopupChoice.Choose(Handle, anchor.Hwnd, options, current, _palette, _fonts, Modal);
 
     private void PickLocation()
     {

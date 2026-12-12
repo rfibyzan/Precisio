@@ -99,7 +99,7 @@ internal sealed unsafe partial class EditorWindow : Window
         // Creation order is the Tab order.
         _titleBar = new TitleBar(Handle, TitleButtons.Minimize | TitleButtons.Close, resizable: true, firstId: 50, _ => { });
         _titleBar.ApplyFrame();
-        _add = AddButton(ButtonKind.Primary, () => Strings.EditorAddStep, "Ins");
+        _add = AddButton(ButtonKind.Primary, () => Strings.EditorAddStep, null);
         _record = AddButton(ButtonKind.Outline, () => _host.IsRecording ? Strings.Stop : Strings.EditorRecordHere,
             _host.Hotkeys.Record?.ToString());
         _list = StepListView.Create(Handle, _editor, OnSelectionChanged, OpenRowMenu, DropSteps, _palette, _fonts, _dpi);

@@ -301,7 +301,9 @@ internal sealed unsafe class TitleBar
             }
 
             case PInvoke.WM_ACTIVATE:
-                _active = (wParam.Value & 0xFFFF) != PInvoke.WA_INACTIVE;
+                // A menu this window opens takes the activation, but the window should still look active under it.
+                _active = (wParam.Value & 0xFFFF) != PInvoke.WA_INACTIVE
+                    || (!PopupMenu.OpenHandle.IsNull && (HWND)(nint)lParam.Value == PopupMenu.OpenHandle);
                 Invalidate();
                 return false;
 
