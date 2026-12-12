@@ -50,7 +50,7 @@ internal sealed unsafe partial class MainWindow
         if (activate)
         {
             // While Pengaturan is open this window is disabled; Pengaturan is where the keyboard belongs.
-            PInvoke.SetForegroundWindow(SettingsWindow.Current?.Handle ?? Handle);
+            PInvoke.SetForegroundWindow(Handle);
         }
     }
 

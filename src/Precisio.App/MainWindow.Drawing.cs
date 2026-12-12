@@ -69,6 +69,14 @@ internal sealed unsafe partial class MainWindow
         int fieldHeight = S(36);
         int smallField = S(104);
         _titleBar!.Layout(S(ClientWidth), _dpi);
+        if (_settingsPage is { } settings)
+        {
+            // Pengaturan covers everything below the title bar; nothing of the tabs is painted.
+            _tabTrack = _separator = _footerLine = _statusRect = _warningBanner = _messageBanner = default;
+            _clientHeight = _titleBar.Bottom(_dpi) + settings.PageHeight;
+            return;
+        }
+
         int y = _titleBar.Bottom(_dpi) + S(16);
 
         // Tabs
@@ -241,6 +249,11 @@ internal sealed unsafe partial class MainWindow
         Palette p = _palette;
         canvas.Fill(client, p.Background);
         _titleBar!.Paint(ref canvas, client.right, p, _fonts, _dpi);
+        if (_settingsPage is not null)
+        {
+            return; // The page paints itself.
+        }
+
         canvas.FillRounded(_tabTrack, S(8), p.Muted);
 
         foreach (TextItem item in _texts)

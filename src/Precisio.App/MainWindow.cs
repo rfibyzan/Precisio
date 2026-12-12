@@ -116,6 +116,7 @@ internal sealed unsafe partial class MainWindow : Window
 
     /// <summary>How many dialogs or menus with their own message loop are open; see <see cref="Modal{T}"/>.</summary>
     private int _modalDepth;
+    private SettingsPage? _settingsPage;
     private Message? _message;
 
     private MainWindow(AppSettings settings)
@@ -187,6 +188,12 @@ internal sealed unsafe partial class MainWindow : Window
 
     protected override LRESULT OnMessage(uint message, WPARAM wParam, LPARAM lParam)
     {
+        if (message is PInvoke.WM_LBUTTONDOWN or PInvoke.WM_NCLBUTTONDOWN)
+        {
+            // A click on the title bar, outside Pengaturan's hotkey field, cancels its capture too.
+            _settingsPage?.CancelCapture();
+        }
+
         if (_titleBar is not null && _titleBar.TryHandleMessage(message, wParam, lParam, out LRESULT handled))
         {
             return handled;
@@ -314,7 +321,7 @@ internal sealed unsafe partial class MainWindow : Window
                 return default;
 
             case PInvoke.WM_CLOSE:
-                SettingsWindow.Current?.Cancel();
+                _settingsPage?.Cancel();
                 SettingsStorage.TrySave(CurrentSettings());
                 _session?.StopAndWait();
                 _macroSession?.StopAndWait();
@@ -410,6 +417,12 @@ internal sealed unsafe partial class MainWindow : Window
             if (_titleBar!.Owns(focus))
             {
                 PInvoke.SendMessage(focus, Native.BM_CLICK, 0, 0);
+                return;
+            }
+
+            if (_settingsPage is { } settings)
+            {
+                settings.PressEnter();
                 return;
             }
 
@@ -769,7 +782,7 @@ internal sealed unsafe partial class MainWindow : Window
             SetEnabled(button.Hwnd, enabled);
         }
 
-        // Pengaturan disables this window, which would hide a run's Stop button behind it.
+        // Pengaturan covers the tabs, which would hide a run's Stop button behind it.
         _titleBar?.SetEnabled(TitleButtons.Settings, idle);
         _tray?.SetStatus(TrayStatusNow());
         RedrawAll();
@@ -840,23 +853,70 @@ internal sealed unsafe partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Shows Pengaturan in place of the tabs; ⚙ again cancels it. Like a dialog, hotkeys start nothing meanwhile
+    /// (the emergency stop still works), and Pin waits for Simpan, which owns "Selalu di atas" while it is open.
+    /// </summary>
     private void OpenSettings()
     {
+        if (_settingsPage is { } open)
+        {
+            open.Cancel();
+            return;
+        }
+
         if (IsRunning)
         {
             return;
         }
 
-        // Like a dialog: this window waits, and hotkeys start nothing meanwhile (the emergency stop still works).
         _modalDepth++;
-        PInvoke.EnableWindow(Handle, false);
-        var current = new SettingsChoice(AppTheme.Choice, Localization.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
-        SettingsWindow.Open(Handle, current, ApplySettings, SetCaptureTarget, () =>
+        foreach (OwnerButton button in _buttons)
         {
-            SetCaptureTarget(null);
-            PInvoke.EnableWindow(Handle, true);
-            _modalDepth--;
-        });
+            PInvoke.ShowWindow(button.Hwnd, SHOW_WINDOW_CMD.SW_HIDE);
+        }
+
+        foreach (TextField field in _fields)
+        {
+            PInvoke.ShowWindow(field.Edit, SHOW_WINDOW_CMD.SW_HIDE);
+        }
+
+        _titleBar!.Title = Strings.TitleSettings;
+        _titleBar.SettingsActive = true;
+        _titleBar.SetEnabled(TitleButtons.Pin, false);
+        var current = new SettingsChoice(AppTheme.Choice, Localization.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
+        _settingsPage = SettingsPage.Open(Handle, _titleBar.Bottom(_dpi), current, _palette, _fonts, _dpi, ApplySettings,
+            SetCaptureTarget, () =>
+            {
+                Layout(resizeWindow: true);
+                RedrawAll();
+            },
+            CloseSettings);
+        Layout(resizeWindow: true);
+        RedrawAll();
+    }
+
+    /// <summary>Pengaturan is going: the tab it covered comes back, and the focus returns to ⚙.</summary>
+    private void CloseSettings()
+    {
+        SetCaptureTarget(null);
+        _modalDepth--;
+        _settingsPage = null;
+        _titleBar!.Title = Strings.AppTitle;
+        _titleBar.SettingsActive = false;
+        _titleBar.SetEnabled(TitleButtons.Pin, true);
+        foreach (OwnerButton button in _buttons)
+        {
+            if (button.Page is null)
+            {
+                PInvoke.ShowWindow(button.Hwnd, SHOW_WINDOW_CMD.SW_SHOWNA);
+            }
+        }
+
+        ShowPage(_page);
+        Layout(resizeWindow: true);
+        RedrawAll();
+        _titleBar.Focus(TitleButtons.Settings);
     }
 
     /// <summary>Sends every physical key to <paramref name="field"/> while it chooses a hotkey; null ends that.</summary>
@@ -978,6 +1038,7 @@ internal sealed unsafe partial class MainWindow : Window
     {
         _palette = AppTheme.Palette;
         WindowTheme.ApplyTitleBar(Handle, _palette);
+        _settingsPage?.SetTheme(_palette, _fonts, _dpi, _titleBar!.Bottom(_dpi));
         RedrawAll();
     }
 
@@ -1024,8 +1085,10 @@ internal sealed unsafe partial class MainWindow : Window
     private void OnDpiChanged(uint dpi, RECT* suggested)
     {
         _dpi = dpi;
-        _fonts.Dispose();
+        Fonts old = _fonts;
         _fonts = new Fonts(dpi);
+        _settingsPage?.SetTheme(_palette, _fonts, _dpi, _titleBar!.Bottom(_dpi));
+        old.Dispose(); // Only once the page holds the new fonts.
         Layout(resizeWindow: false);
         (int width, int height) = WindowSize();
         PInvoke.SetWindowPos(Handle, default, suggested->left, suggested->top, width, height,

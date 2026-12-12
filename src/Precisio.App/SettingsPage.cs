@@ -14,20 +14,20 @@ namespace Precisio.App;
 
 /// <summary>
 /// Pengaturan, after "Pengaturan (ID)" in docs/design/Precisio-UI.figcraft: hotkeys, theme, language, always on top
-/// and minimize to tray. Nothing changes until Simpan. Its owner stays disabled while it is open.
+/// and minimize to tray. A page inside the main window, below its title bar, in place of the tabs; the main window
+/// owns the title bar, the theme, the DPI and the fonts. Nothing changes until Simpan.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
-internal sealed unsafe class SettingsWindow : Window
+internal sealed unsafe class SettingsPage : Window
 {
-    private const string ClassName = "Precisio.Settings";
-    private const WINDOW_STYLE Style = WINDOW_STYLE.WS_OVERLAPPED | WINDOW_STYLE.WS_CAPTION | WINDOW_STYLE.WS_SYSMENU
-        | WINDOW_STYLE.WS_CLIPCHILDREN;
+    private const string ClassName = "Precisio.SettingsPage";
+
+    // WS_EX_CONTROLPARENT lets the dialog manager of the main window Tab into the page's controls.
+    private const WINDOW_STYLE Style = WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_CLIPCHILDREN;
 
     private const int ClientWidth = 400;
     private const int Padding = 16;
     private const int ContentWidth = ClientWidth - 2 * Padding;
-    private const int IdOk = 1;
-    private const int IdCancel = 2;
     private const int HotkeyFieldWidth = 160;
     private static bool s_registered;
 
@@ -36,10 +36,11 @@ internal sealed unsafe class SettingsWindow : Window
     private static readonly LanguageChoice[] s_languages =
         [LanguageChoice.System, LanguageChoice.Indonesian, LanguageChoice.English];
 
-    private readonly HWND _owner;
+    private readonly HWND _parent;
     private readonly Action<SettingsChoice> _onSave;
     private readonly Action<HWND?> _setCapture;
-    private readonly Action _onClosing;
+    private readonly Action _heightChanged;
+    private readonly Action _onClosed;
     private readonly bool _initialAlwaysOnTop;
     private readonly bool _initialMinimizeToTray;
     private readonly List<OwnerButton> _buttons = [];
@@ -54,9 +55,8 @@ internal sealed unsafe class SettingsWindow : Window
     private OwnerButton _restore = null!;
     private OwnerButton _cancel = null!;
     private OwnerButton _save = null!;
-    private TitleBar? _titleBar;
-    private Palette _palette = AppTheme.Palette;
-    private Fonts _fonts = null!;
+    private Palette _palette;
+    private Fonts _fonts;
     private uint _dpi;
     private ThemeChoice _theme;
     private LanguageChoice _language;
@@ -64,13 +64,15 @@ internal sealed unsafe class SettingsWindow : Window
     private RECT _separator;
     private RECT _hotkeySeparator;
     private RECT _footerLine;
-    private int _clientHeight;
     private bool _closing;
 
-    private SettingsWindow(HWND owner, SettingsChoice current, Action<SettingsChoice> onSave, Action<HWND?> setCapture,
-        Action onClosing)
+    private SettingsPage(HWND parent, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
+        Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action heightChanged, Action onClosed)
     {
-        _owner = owner;
+        _parent = parent;
+        _palette = palette;
+        _fonts = fonts;
+        _dpi = dpi;
         _theme = current.Theme;
         _language = current.Language;
         _initialAlwaysOnTop = current.AlwaysOnTop;
@@ -78,7 +80,8 @@ internal sealed unsafe class SettingsWindow : Window
         _hotkeys = current.Hotkeys;
         _onSave = onSave;
         _setCapture = setCapture;
-        _onClosing = onClosing;
+        _heightChanged = heightChanged;
+        _onClosed = onClosed;
     }
 
     private enum TextStyle
@@ -91,48 +94,37 @@ internal sealed unsafe class SettingsWindow : Window
         Warning,
     }
 
-    /// <summary>The open window, for the message loop; <c>null</c> when none is open.</summary>
-    public static SettingsWindow? Current { get; private set; }
+    /// <summary>The page's height in physical pixels, from the first hotkey heading to below Simpan.</summary>
+    public int PageHeight { get; private set; }
 
-    /// <param name="onSave">Simpan: apply and store the choices. The window closes afterwards.</param>
+    /// <summary>
+    /// Creates the page at <paramref name="top"/> in <paramref name="parent"/>'s client area and focuses the first
+    /// hotkey field. The fonts stay the parent's: it hands new ones over with <see cref="SetTheme"/>.
+    /// </summary>
+    /// <param name="onSave">Simpan: apply and store the choices. The page closes first.</param>
     /// <param name="setCapture">Sends every key to a hotkey field while it captures; <c>null</c> ends that.</param>
-    /// <param name="onClosing">Runs before the window goes, so the owner can enable itself and take the activation.</param>
-    public static void Open(HWND owner, SettingsChoice current, Action<SettingsChoice> onSave, Action<HWND?> setCapture,
-        Action onClosing)
+    /// <param name="heightChanged">The page grew or shrank, after a hotkey message came or went.</param>
+    /// <param name="onClosed">Runs before the page goes, so the parent can show its tabs again and keep the focus.</param>
+    public static SettingsPage Open(HWND parent, int top, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
+        Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action heightChanged, Action onClosed)
     {
-        if (Current is { } open)
-        {
-            PInvoke.SetForegroundWindow(open.Handle);
-            return;
-        }
-
         if (!s_registered)
         {
             RegisterClass(ClassName, ArrowCursor);
             s_registered = true;
         }
 
-        var window = new SettingsWindow(owner, current, onSave, setCapture, onClosing);
-        window.Create(ClassName, Strings.TitleSettings, Style, default,
-            PInvoke.CW_USEDEFAULT, PInvoke.CW_USEDEFAULT, 0, 0, owner);
-        Current = window;
-        window.Initialize();
-        PInvoke.ShowWindow(window.Handle, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
-        PInvoke.SetFocus(window._hotkeyFields[HotkeyAction.StartStop].Hwnd);
+        var page = new SettingsPage(parent, current, palette, fonts, dpi, onSave, setCapture, heightChanged, onClosed);
+        page.Create(ClassName, Strings.TitleSettings, Style, WINDOW_EX_STYLE.WS_EX_CONTROLPARENT,
+            0, top, Scale.By(ClientWidth, dpi), 0, parent);
+        page.Initialize();
+        PInvoke.SetFocus(page._hotkeyFields[HotkeyAction.StartStop].Hwnd);
+        return page;
     }
 
     private void Initialize()
     {
-        _dpi = PInvoke.GetDpiForWindow(Handle);
-        _fonts = new Fonts(_dpi);
-        WindowTheme.ApplyTitleBar(Handle, _palette);
-
         // Creation order is the Tab order. Each WS_GROUP starts a group the arrow keys move within.
-        _titleBar = new TitleBar(Handle, TitleButtons.Close, resizable: false, firstId: 50, _ => { })
-        {
-            Title = Strings.TitleSettings,
-        };
-        _titleBar.ApplyFrame();
         foreach (HotkeyAction action in HotkeyBindings.Actions)
         {
             HotkeyAction bound = action;
@@ -160,7 +152,6 @@ internal sealed unsafe class SettingsWindow : Window
         CheckHotkeys();
 
         Layout();
-        CenterOnOwner();
     }
 
     private static string HotkeyName(HotkeyAction action) => action switch
@@ -242,20 +233,11 @@ internal sealed unsafe class SettingsWindow : Window
 
     protected override LRESULT OnMessage(uint message, WPARAM wParam, LPARAM lParam)
     {
-        if (_titleBar is not null && _titleBar.TryHandleMessage(message, wParam, lParam, out LRESULT handled))
-        {
-            return handled;
-        }
-
         switch (message)
         {
-            case PInvoke.WM_LBUTTONDOWN or PInvoke.WM_NCLBUTTONDOWN:
+            case PInvoke.WM_LBUTTONDOWN:
                 // A click outside the field cancels its capture, also where the click moves no focus.
-                foreach (HotkeyField field in _hotkeyFields.Values)
-                {
-                    field.CancelCapture();
-                }
-
+                CancelCapture();
                 break;
 
             case PInvoke.WM_ERASEBKGND:
@@ -267,8 +249,7 @@ internal sealed unsafe class SettingsWindow : Window
 
             case PInvoke.WM_DRAWITEM:
                 var item = (DRAWITEMSTRUCT*)lParam.Value;
-                if (_titleBar?.TryDrawItem(item, _palette, _fonts, _dpi) != true
-                    && _buttons.Find(b => b.Hwnd == item->hwndItem) is { } button)
+                if (_buttons.Find(b => b.Hwnd == item->hwndItem) is { } button)
                 {
                     ButtonPainter.Draw(item, button, _palette, _fonts, _dpi);
                 }
@@ -278,66 +259,58 @@ internal sealed unsafe class SettingsWindow : Window
             case PInvoke.WM_COMMAND:
                 int id = (int)(wParam.Value & 0xFFFF);
                 uint notification = (uint)((wParam.Value >> 16) & 0xFFFF);
-                if (_titleBar?.TryCommand(id, notification) != true)
-                {
-                    OnCommand(id, notification);
-                }
-
+                OnCommand(id, notification);
                 return default;
-
-            case PInvoke.WM_SETTINGCHANGE when WindowTheme.IsColorSchemeChange(lParam):
-                _palette = AppTheme.Palette;
-                WindowTheme.ApplyTitleBar(Handle, _palette);
-                foreach (HotkeyField field in _hotkeyFields.Values)
-                {
-                    field.SetTheme(_palette, _fonts, _dpi);
-                }
-
-                RedrawAll();
-                return default;
-
-            case PInvoke.WM_DPICHANGED:
-                OnDpiChanged((uint)((wParam.Value >> 16) & 0xFFFF), (RECT*)lParam.Value);
-                return default;
-
-            case PInvoke.WM_CLOSE:
-                Close();
-                return default;
-
-            case PInvoke.WM_NCDESTROY:
-                Current = null;
-                _fonts?.Dispose();
-                break;
         }
 
         return base.OnMessage(message, wParam, lParam);
     }
 
+    /// <summary>
+    /// Enter, which the dialog manager sends to the main window as IDOK: owner-drawn buttons are not push buttons
+    /// to it. Presses the focused button, and Simpan otherwise. Esc does nothing here: it may be a hotkey.
+    /// </summary>
+    public void PressEnter()
+    {
+        HWND focus = PInvoke.GetFocus();
+        if (_buttons.Exists(b => b.Hwnd == focus) && focus != _save.Hwnd)
+        {
+            PInvoke.SendMessage(focus, Native.BM_CLICK, 0, 0);
+        }
+        else
+        {
+            Save();
+        }
+    }
+
+    /// <summary>Ends a hotkey field's capture, as a click outside it does.</summary>
+    public void CancelCapture()
+    {
+        foreach (HotkeyField field in _hotkeyFields.Values)
+        {
+            field.CancelCapture();
+        }
+    }
+
+    /// <summary>Takes the main window's theme, fonts and DPI, and moves below its title bar.</summary>
+    public void SetTheme(Palette palette, Fonts fonts, uint dpi, int top)
+    {
+        _palette = palette;
+        _fonts = fonts;
+        _dpi = dpi;
+        foreach (HotkeyField field in _hotkeyFields.Values)
+        {
+            field.SetTheme(_palette, _fonts, _dpi);
+        }
+
+        PInvoke.SetWindowPos(Handle, default, 0, top, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        Layout();
+        RedrawAll();
+    }
+
     private void OnCommand(int id, uint notification)
     {
-        if (id == IdOk)
-        {
-            // Enter. Owner-drawn buttons are not push buttons to the dialog manager, so Enter on any of them
-            // arrives as IDOK: press the focused one, and Simpan otherwise.
-            HWND focus = PInvoke.GetFocus();
-            if (_titleBar!.Owns(focus) || (_buttons.Exists(b => b.Hwnd == focus) && focus != _save.Hwnd))
-            {
-                PInvoke.SendMessage(focus, Native.BM_CLICK, 0, 0);
-            }
-            else
-            {
-                Save();
-            }
-
-            return;
-        }
-
-        if (id == IdCancel)
-        {
-            Close(); // Esc
-            return;
-        }
-
         if (_buttons.Find(b => b.Id == id) is not { } button)
         {
             return;
@@ -367,8 +340,8 @@ internal sealed unsafe class SettingsWindow : Window
                 chosen[i] = s_languages[i] == _language;
             }
 
-            // The owner already waits (its modal depth is up), so the menu needs no more than its own loop.
-            int index = PopupChoice.ChooseIndex(Handle, _languageSelect.Hwnd, names, chosen, _palette, _fonts, show => show());
+            // The main window already waits (its modal depth is up), so the menu needs no more than its own loop.
+            int index = PopupChoice.ChooseIndex(_parent, _languageSelect.Hwnd, names, chosen, _palette, _fonts, show => show());
             if (index >= 0)
             {
                 _language = s_languages[index];
@@ -420,7 +393,7 @@ internal sealed unsafe class SettingsWindow : Window
         _onSave(choice);
     }
 
-    /// <summary>Closes the window as Batal does.</summary>
+    /// <summary>Closes the page as Batal does.</summary>
     public void Cancel() => Close();
 
     private void Close()
@@ -430,10 +403,9 @@ internal sealed unsafe class SettingsWindow : Window
             return;
         }
 
-        // The owner is enabled before this window goes, so Windows hands the activation back to it rather than
-        // to another program.
+        // The parent takes the focus before the page goes, so it never falls to nothing.
         _closing = true;
-        _onClosing();
+        _onClosed();
         PInvoke.DestroyWindow(Handle);
     }
 
@@ -474,6 +446,7 @@ internal sealed unsafe class SettingsWindow : Window
 
     private void Layout()
     {
+        int oldHeight = PageHeight;
         HDC measureDc = PInvoke.CreateCompatibleDC(default);
         var measure = new Canvas(measureDc);
         try
@@ -486,9 +459,12 @@ internal sealed unsafe class SettingsWindow : Window
             PInvoke.DeleteDC(measureDc);
         }
 
-        (int width, int height) = WindowSize();
-        PInvoke.SetWindowPos(Handle, default, 0, 0, width, height,
+        PInvoke.SetWindowPos(Handle, default, 0, 0, S(ClientWidth), PageHeight,
             SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        if (oldHeight != 0 && oldHeight != PageHeight)
+        {
+            _heightChanged();
+        }
     }
 
     private void LayoutWith(ref Canvas measure)
@@ -496,8 +472,7 @@ internal sealed unsafe class SettingsWindow : Window
         _texts.Clear();
         int left = S(Padding);
         int width = S(ContentWidth);
-        _titleBar!.Layout(S(ClientWidth), _dpi);
-        int y = _titleBar.Bottom(_dpi) + S(16);
+        int y = S(16);
 
         // Hotkey
         _texts.Add((Strings.SettingsHotkeys, Rect(left, y, width, S(20)), TextStyle.Heading));
@@ -567,55 +542,7 @@ internal sealed unsafe class SettingsWindow : Window
         Place(_restore.Hwnd, Rect(left, buttonTop, restoreWidth, S(36)));
         Place(_save.Hwnd, Rect(right - saveWidth, buttonTop, saveWidth, S(36)));
         Place(_cancel.Hwnd, Rect(right - saveWidth - S(8) - cancelWidth, buttonTop, cancelWidth, S(36)));
-        _clientHeight = y + S(64);
-    }
-
-    private (int Width, int Height) WindowSize()
-    {
-        var rect = new RECT { right = S(ClientWidth), bottom = _clientHeight };
-        PInvoke.AdjustWindowRectExForDpi(&rect, Style, false, default, _dpi);
-        rect.top = 0; // The title bar is client area: no caption above it.
-        return (rect.right - rect.left, rect.bottom - rect.top);
-    }
-
-    private void CenterOnOwner()
-    {
-        PInvoke.GetWindowRect(_owner, out RECT owner);
-        PInvoke.GetWindowRect(Handle, out RECT own);
-        int width = own.right - own.left;
-        int height = own.bottom - own.top;
-        int x = owner.left + (owner.right - owner.left - width) / 2;
-        int y = owner.top + (owner.bottom - owner.top - height) / 2;
-
-        // Kept inside the owner's monitor, so a main window near an edge does not push this one off the screen.
-        HMONITOR monitor = PInvoke.MonitorFromWindow(_owner, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
-        var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-        if (PInvoke.GetMonitorInfo(monitor, &info))
-        {
-            RECT work = info.rcWork;
-            x = Math.Clamp(x, work.left, Math.Max(work.left, work.right - width));
-            y = Math.Clamp(y, work.top, Math.Max(work.top, work.bottom - height));
-        }
-
-        PInvoke.SetWindowPos(Handle, default, x, y, 0, 0,
-            SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-    }
-
-    private void OnDpiChanged(uint dpi, RECT* suggested)
-    {
-        _dpi = dpi;
-        Fonts old = _fonts;
-        _fonts = new Fonts(dpi);
-        foreach (HotkeyField field in _hotkeyFields.Values)
-        {
-            field.SetTheme(_palette, _fonts, _dpi);
-        }
-
-        old.Dispose();
-        PInvoke.SetWindowPos(Handle, default, suggested->left, suggested->top, 0, 0,
-            SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        Layout();
-        RedrawAll();
+        PageHeight = y + S(64);
     }
 
     private void Paint()
@@ -632,7 +559,6 @@ internal sealed unsafe class SettingsWindow : Window
         {
             Palette p = _palette;
             canvas.Fill(client, p.Background);
-            _titleBar!.Paint(ref canvas, width, p, _fonts, _dpi);
             canvas.FillRounded(_themeTrack, S(8), p.Muted);
             foreach ((string text, RECT rect, TextStyle style) in _texts)
             {
@@ -666,7 +592,6 @@ internal sealed unsafe class SettingsWindow : Window
     private void RedrawAll()
     {
         PInvoke.InvalidateRect(Handle, (RECT*)null, false);
-        _titleBar?.Invalidate();
         foreach (OwnerButton button in _buttons)
         {
             PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
