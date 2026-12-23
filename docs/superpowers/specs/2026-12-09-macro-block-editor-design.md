@@ -122,6 +122,7 @@ Pemutar berjalan di atas **waktu virtual** `T` (mikrodetik, `long`), mulai 0.
 
 Pemutar mencatat semua tombol keyboard dan mouse yang sedang ditahan, baik dari Tahan, Tahan selama, maupun Tahan sambil.
 - **Tahan sambil** melepas tombolnya setelah isi blok selesai, **juga** saat isi blok dihentikan.
+- Di akhir setiap putaran macro, semua tombol yang masih tertahan dilepas, supaya putaran berikutnya berjalan sama (23 Desember 2026).
 - Saat playback berhenti karena apa pun (selesai, tombol Berhenti, `Esc`, error), semua tombol yang masih tertahan dilepas dalam urutan terbalik.
 
 ### Peringatan sebelum diputar
