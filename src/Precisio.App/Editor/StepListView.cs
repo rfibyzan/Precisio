@@ -1,7 +1,9 @@
 using Precisio.App.Resources;
 using Precisio.App.Ui;
+using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Macros.Editing;
+using Precisio.Core.Windowing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -24,10 +26,35 @@ internal sealed unsafe class StepListView : Window
 
     private const int StepRowHeight = 48;
     private const int EndRowHeight = 28;
-    private const int RowGap = 2;
-    private const int RailSlot = 36;
+    private const int TitleHeight = 22;
+    private const int LineHeight = 20;
+    private const int RowGap = 6;
+
+    /// <summary>How far a block's steps are indented.</summary>
+    private const int Indent = 32;
+
+    /// <summary>
+    /// The least width of a card, enough for what nearly every step says. Cards nested too deep for it do not shrink:
+    /// they run past the list's right edge, and the list scrolls sideways. In a window of the smallest size that starts
+    /// at the third level.
+    /// </summary>
+    private const int LeastCard = 248;
+
+    /// <summary>Between the step number and the card; the fold mark sits in its middle.</summary>
+    private const int NumberGap = 16;
+    private const int CardPadding = 8;
     private const int ChipSize = 32;
+
+    /// <summary>The least room between a card's details and its action.</summary>
+    private const int DetailsGap = 8;
+
+    /// <summary>How far one notch of a sideways wheel, or of the wheel with Shift, scrolls.</summary>
+    private const int SidewaysNotch = 3 * Indent;
+
+    /// <summary>The colour of Windows's own dark scrollbars, not one of the design's.</summary>
+    private static readonly Rgb DarkScrollbar = Rgb.Hex(0x171717);
     private const uint DLGC_WANTARROWS = 0x0001;
+    private const uint DLGC_WANTALLKEYS = 0x0004;
     private const nuint MK_SHIFT = 0x0004;
     private const nuint DragScrollTimer = 1;
 
@@ -55,10 +82,19 @@ internal sealed unsafe class StepListView : Window
     private int[] _tops = [0];
     private int _scroll;
 
+    /// <summary>How far the cards are scrolled sideways; the step numbers stay where they are.</summary>
+    private int _scrollX;
+
     /// <summary>The row of the step playing now (or of the folded block that holds it), or -1.</summary>
     private int _playing = -1;
     private StepPath? _playingPath;
     private int _numberWidth;
+
+    /// <summary>The deepest card in the list.</summary>
+    private int _deepest;
+
+    /// <summary>Where cards that fit in the list end.</summary>
+    private int _fitRight;
 
     private StepListView(MacroEditor editor, Action selectionChanged, Action<int, int> openMenu, Action<int> drop,
         Palette palette, Fonts fonts, uint dpi)
@@ -82,7 +118,8 @@ internal sealed unsafe class StepListView : Window
     {
         var view = new StepListView(editor, selectionChanged, openMenu, drop, palette, fonts, dpi);
         view.Create(ClassName, Strings.EditorSteps,
-            WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL,
+            WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL
+                | WINDOW_STYLE.WS_HSCROLL,
             default, 0, 0, 0, 0, parent);
         view.ApplyScrollbarTheme();
         view.Refresh();
@@ -91,7 +128,10 @@ internal sealed unsafe class StepListView : Window
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
-    /// <summary>Marks the row of the step that is playing, and keeps it in view; <c>null</c> clears the mark.</summary>
+    /// <summary>
+    /// Marks the row of the step that is playing, and scrolls to it, but not sideways: steps at different levels follow
+    /// each other quickly, and the list would keep swinging. <c>null</c> clears the mark.
+    /// </summary>
     public void SetPlaying(StepPath? path)
     {
         _playingPath = path;
@@ -104,7 +144,7 @@ internal sealed unsafe class StepListView : Window
         _playing = row;
         if (row >= 0)
         {
-            EnsureVisible(row);
+            ScrollToRow(row);
         }
 
         PInvoke.InvalidateRect(Handle, (RECT*)null, false);
@@ -121,7 +161,7 @@ internal sealed unsafe class StepListView : Window
     {
         MeasureRows();
         _playing = PlayingRow();
-        UpdateScrollbar();
+        UpdateScrollbars();
         EnsureVisible(_editor.Selected);
         UpdateAccessibleName();
         PInvoke.InvalidateRect(Handle, (RECT*)null, false);
@@ -133,8 +173,10 @@ internal sealed unsafe class StepListView : Window
         IReadOnlyList<StepRow> rows = _editor.Rows;
         _tops = new int[rows.Count + 1];
         int y = 0;
+        _deepest = 0;
         for (int i = 0; i < rows.Count; i++)
         {
+            _deepest = Math.Max(_deepest, rows[i].Depth);
             _tops[i] = y;
             y += S(rows[i].IsBlockEnd ? EndRowHeight : StepRowHeight) + S(RowGap);
         }
@@ -142,7 +184,40 @@ internal sealed unsafe class StepListView : Window
         _tops[rows.Count] = y;
         // Digits are tabular, so the step count is the widest number; 2 px keeps DrawText from cutting it.
         _numberWidth = Math.Max(S(16), MeasureSmall(StepText.Group(MacroSummary.CountSteps(_editor.Steps))) + S(2));
+        MeasureCards();
     }
+
+    private void MeasureCards()
+    {
+        PInvoke.GetClientRect(Handle, out RECT client);
+        bool scrolls = _tops[^1] > client.bottom;
+        _fitRight = client.right - (scrolls ? S(6) : 0); // Clear of the scrollbar.
+    }
+
+    /// <summary>The left edge of the cards at a level, where it is on screen now.</summary>
+    private int CardLeft(int depth) => FirstCard + (depth * S(Indent)) - _scrollX;
+
+    private int CardRight(int depth) => Math.Max(_fitRight - _scrollX, CardLeft(depth) + S(LeastCard));
+
+    private int FirstCard => _numberWidth + S(NumberGap);
+
+    /// <summary>The step numbers' column, which the cards slide under.</summary>
+    private int NumbersRight => _numberWidth + S(NumberGap / 4);
+
+    /// <summary>
+    /// A row's card. A block's closing label stands where the block's steps do, and ends with the block's own card.
+    /// </summary>
+    private RECT CardOf(StepRow row, int top) => new()
+    {
+        left = CardLeft(row.IsBlockEnd ? row.Depth + 1 : row.Depth), top = top, right = CardRight(row.Depth),
+        bottom = top + S(row.IsBlockEnd ? EndRowHeight : StepRowHeight),
+    };
+
+    /// <summary>
+    /// The line that ties a block's steps to its card runs down from under the card's left corner. Its middle, placed so
+    /// the line fills whole pixels: between two it would blur, and darken where the rows' pieces overlap.
+    /// </summary>
+    private float RailX(int depth, float line) => CardLeft(depth) + (S(Indent) * 5 / 16) + (line / 2);
 
     public void SetTheme(Palette palette, Fonts fonts, uint dpi)
     {
@@ -164,8 +239,14 @@ internal sealed unsafe class StepListView : Window
                 Paint();
                 return default;
 
+            case PInvoke.WM_NCPAINT when _palette.IsDark:
+                LRESULT painted = base.OnMessage(message, wParam, lParam);
+                PaintScrollbarCorner();
+                return painted;
+
             case PInvoke.WM_GETDLGCODE:
-                return (LRESULT)(nint)DLGC_WANTARROWS;
+                // While dragging also Esc, which cancels the drag; the dialog manager would keep it.
+                return (LRESULT)(nint)(_dragging ? DLGC_WANTALLKEYS : DLGC_WANTARROWS);
 
             case PInvoke.WM_SETFOCUS:
             case PInvoke.WM_KILLFOCUS:
@@ -173,8 +254,9 @@ internal sealed unsafe class StepListView : Window
                 return default;
 
             case PInvoke.WM_SIZE:
+                MeasureCards();
                 EnsureVisible(_editor.Selected);
-                UpdateScrollbar();
+                UpdateScrollbars();
                 PInvoke.InvalidateRect(Handle, (RECT*)null, false);
                 return default;
 
@@ -281,11 +363,31 @@ internal sealed unsafe class StepListView : Window
                 return default;
 
             case PInvoke.WM_MOUSEWHEEL:
-                ScrollTo(_scroll - (short)((wParam.Value >> 16) & 0xFFFF) / 120 * S(150));
+                // Touchpads turn the wheel by small parts of a notch (120), so multiply before dividing.
+                int turned = (short)((wParam.Value >> 16) & 0xFFFF);
+                if ((wParam.Value & MK_SHIFT) != 0)
+                {
+                    ScrollSideways(_scrollX - turned * S(SidewaysNotch) / 120);
+                }
+                else
+                {
+                    ScrollTo(_scroll - turned * 3 * S(StepRowHeight + RowGap) / 120);
+                }
+
+                return default;
+
+            case PInvoke.WM_MOUSEHWHEEL:
+                ScrollSideways(_scrollX + (short)((wParam.Value >> 16) & 0xFFFF) * S(SidewaysNotch) / 120);
                 return default;
 
             case PInvoke.WM_VSCROLL:
-                OnScroll((int)(wParam.Value & 0xFFFF));
+                ScrollTo(ScrollTarget(SCROLLBAR_CONSTANTS.SB_VERT, (int)(wParam.Value & 0xFFFF), _scroll,
+                    S(StepRowHeight + RowGap), ClientHeight()));
+                return default;
+
+            case PInvoke.WM_HSCROLL:
+                ScrollSideways(ScrollTarget(SCROLLBAR_CONSTANTS.SB_HORZ, (int)(wParam.Value & 0xFFFF), _scrollX,
+                    S(Indent), ClientWidth()));
                 return default;
 
             case PInvoke.WM_KEYDOWN when OnKey((ushort)wParam.Value):
@@ -404,7 +506,7 @@ internal sealed unsafe class StepListView : Window
     {
         MeasureRows();
         _playing = PlayingRow();
-        UpdateScrollbar();
+        UpdateScrollbars();
         SelectionMoved();
     }
 
@@ -412,15 +514,12 @@ internal sealed unsafe class StepListView : Window
     private bool OnFoldMark(int row, int x)
     {
         StepRow r = _editor.Rows[row];
-        int content = FoldMarkRight(r);
-        return IsFoldable(r) && x >= content - S(18) && x < content;
+        int card = CardLeft(r.Depth);
+        return IsFoldable(r) && x >= card - S(18) && x < card && (_scrollX == 0 || x >= NumbersRight);
     }
 
     /// <summary>A block header, or the first row of a run of moves, folded or not: it has a fold mark.</summary>
     private static bool IsFoldable(StepRow row) => (row.Step is BlockStep && !row.IsBlockEnd) || row.Run is not null;
-
-    /// <summary>The left edge of a row's chip: the fold mark sits just before it.</summary>
-    private int FoldMarkRight(StepRow row) => S(8) + _numberWidth + S(12) + row.Depth * S(RailSlot);
 
     private void OnDragMove(int x, int y)
     {
@@ -475,14 +574,13 @@ internal sealed unsafe class StepListView : Window
     }
 
     /// <summary>The line where dragged steps would go, indented to the level they would land at.</summary>
-    private void PaintDropLine(ref Canvas canvas, int width)
+    private void PaintDropLine(ref Canvas canvas)
     {
         IReadOnlyList<StepRow> rows = _editor.Rows;
         int depth = _dropRow >= rows.Count ? 0 : rows[_dropRow].IsBlockEnd ? rows[_dropRow].Depth + 1 : rows[_dropRow].Depth;
-        int y = _tops[_dropRow] - (S(RowGap) / 2) - _scroll;
-        int left = S(8) + _numberWidth + S(12) + (depth * S(RailSlot));
         int thickness = Math.Max(2, S(2));
-        RECT line = new() { left = left, top = y - (thickness / 2), right = width - S(8), bottom = y - (thickness / 2) + thickness };
+        int top = Math.Max(0, _tops[_dropRow] - ((S(RowGap) + thickness) / 2) - _scroll); // Above the first row there is no gap.
+        RECT line = new() { left = CardLeft(depth), top = top, right = CardRight(depth), bottom = top + thickness };
         canvas.FillRounded(line, thickness / 2, _palette.Primary);
     }
 
@@ -504,7 +602,7 @@ internal sealed unsafe class StepListView : Window
     public (int X, int Y) RowAnchor(int row)
     {
         EnsureVisible(row);
-        var point = new System.Drawing.Point(S(8) + _numberWidth + S(12), Math.Max(0, _tops[row + 1] - S(RowGap) - _scroll));
+        var point = new System.Drawing.Point(CardLeft(_editor.Rows[row].Depth), Math.Max(0, _tops[row + 1] - S(RowGap) - _scroll));
         PInvoke.ClientToScreen(Handle, ref point);
         return (point.X, point.Y);
     }
@@ -522,78 +620,91 @@ internal sealed unsafe class StepListView : Window
         PInvoke.InvalidateRect(Handle, (RECT*)null, false);
     }
 
-    private void OnScroll(int request)
+    /// <summary>Where a scrollbar's message asks to scroll to; the caller keeps it within the content.</summary>
+    private int ScrollTarget(SCROLLBAR_CONSTANTS bar, int request, int from, int line, int page)
     {
         var info = new SCROLLINFO { cbSize = (uint)sizeof(SCROLLINFO), fMask = SCROLLINFO_MASK.SIF_TRACKPOS };
-        PInvoke.GetScrollInfo(Handle, SCROLLBAR_CONSTANTS.SB_VERT, ref info);
-        int target = request switch
+        PInvoke.GetScrollInfo(Handle, bar, ref info);
+        return request switch
         {
-            0 => _scroll - S(StepRowHeight + RowGap), // SB_LINEUP
-            1 => _scroll + S(StepRowHeight + RowGap), // SB_LINEDOWN
-            2 => _scroll - ClientHeight(), // SB_PAGEUP
-            3 => _scroll + ClientHeight(), // SB_PAGEDOWN
+            0 => from - line, // SB_LINEUP, SB_LINELEFT
+            1 => from + line, // SB_LINEDOWN, SB_LINERIGHT
+            2 => from - page, // SB_PAGEUP, SB_PAGELEFT
+            3 => from + page, // SB_PAGEDOWN, SB_PAGERIGHT
             5 => info.nTrackPos, // SB_THUMBTRACK
-            6 => 0, // SB_TOP
-            7 => int.MaxValue, // SB_BOTTOM
-            _ => _scroll,
+            6 => 0, // SB_TOP, SB_LEFT
+            7 => int.MaxValue, // SB_BOTTOM, SB_RIGHT
+            _ => from,
         };
-        ScrollTo(target);
     }
 
-    private void ScrollTo(int y)
+    private void ScrollTo(int y) => Scroll(ref _scroll, y, _tops[^1] - ClientHeight());
+
+    private void ScrollSideways(int x) => Scroll(ref _scrollX, x, ContentWidth() - ClientWidth());
+
+    private void Scroll(ref int offset, int target, int max)
     {
-        int max = Math.Max(0, _tops[^1] - ClientHeight());
-        int clamped = Math.Clamp(y, 0, max);
-        if (clamped != _scroll)
+        int clamped = Math.Clamp(target, 0, Math.Max(0, max));
+        if (clamped != offset)
         {
-            _scroll = clamped;
-            UpdateScrollbar();
+            offset = clamped;
+            UpdateScrollbars();
             PInvoke.InvalidateRect(Handle, (RECT*)null, false);
         }
     }
 
+    /// <summary>Scrolls to a row, and sideways to its card.</summary>
     private void EnsureVisible(int row)
     {
+        ScrollToRow(row);
         if (row < 0 || row >= _editor.Rows.Count)
         {
-            ScrollTo(_scroll);
+            ScrollSideways(_scrollX);
             return;
         }
 
-        int top = _tops[row];
-        int bottom = _tops[row + 1] - S(RowGap);
-        int height = ClientHeight();
-        if (height <= 0)
+        int width = ClientWidth();
+        if (width > 0)
         {
-            return; // Not laid out yet; WM_SIZE brings the selection into view.
-        }
-
-        if (top < _scroll)
-        {
-            ScrollTo(top);
-        }
-        else if (bottom > _scroll + height)
-        {
-            ScrollTo(bottom - height);
-        }
-        else
-        {
-            ScrollTo(_scroll);
+            // Up to the first card's place, so the card's fold mark and the lines beside it show too.
+            RECT card = CardOf(_editor.Rows[row], 0);
+            ScrollSideways(ListScroll.Reveal(_scrollX, width - FirstCard, card.left + _scrollX - FirstCard,
+                card.right + _scrollX + width - _fitRight - FirstCard));
         }
     }
 
-    private void UpdateScrollbar()
+    private void ScrollToRow(int row)
+    {
+        int height = ClientHeight();
+        if (row < 0 || row >= _editor.Rows.Count)
+        {
+            ScrollTo(_scroll);
+        }
+        else if (height > 0) // Otherwise not laid out yet; WM_SIZE brings the selection into view.
+        {
+            ScrollTo(ListScroll.Reveal(_scroll, height, _tops[row], _tops[row + 1] - S(RowGap)));
+        }
+    }
+
+    /// <summary>Windows hides a scrollbar whose content fits, which resizes the list and measures it again.</summary>
+    private void UpdateScrollbars()
+    {
+        UpdateScrollbar(SCROLLBAR_CONSTANTS.SB_VERT, _tops[^1], ClientHeight(), _scroll);
+        UpdateScrollbar(SCROLLBAR_CONSTANTS.SB_HORZ, ContentWidth(), ClientWidth(), _scrollX);
+    }
+
+    private void UpdateScrollbar(SCROLLBAR_CONSTANTS bar, int content, int view, int offset)
     {
         var info = new SCROLLINFO
         {
             cbSize = (uint)sizeof(SCROLLINFO),
             fMask = SCROLLINFO_MASK.SIF_RANGE | SCROLLINFO_MASK.SIF_PAGE | SCROLLINFO_MASK.SIF_POS,
             nMin = 0,
-            nMax = Math.Max(0, _tops[^1] - 1),
-            nPage = (uint)Math.Max(0, ClientHeight()),
-            nPos = _scroll,
+            nMax = Math.Max(0, content - 1),
+            nPage = (uint)Math.Max(0, view),
+            nPos = offset,
         };
-        PInvoke.SetScrollInfo(Handle, SCROLLBAR_CONSTANTS.SB_VERT, in info, true);
+        PInvoke.SetScrollInfo(Handle, bar, in info, true);
     }
 
     /// <summary>The row whose box contains <paramref name="y"/> (content coordinates), or -1 in a gap or below.</summary>
@@ -633,6 +744,28 @@ internal sealed unsafe class StepListView : Window
         }
     }
 
+    /// <summary>
+    /// Windows paints the square between its two dark scrollbars in a lighter grey, which stands out as a box: give it
+    /// the colour of the scrollbars.
+    /// </summary>
+    private void PaintScrollbarCorner()
+    {
+        PInvoke.GetWindowRect(Handle, out RECT window);
+        PInvoke.GetClientRect(Handle, out RECT client);
+        RECT corner = new()
+        {
+            left = client.right, top = client.bottom, right = window.right - window.left, bottom = window.bottom - window.top,
+        };
+        if (corner.left < corner.right && corner.top < corner.bottom)
+        {
+            HDC dc = PInvoke.GetWindowDC(Handle);
+            var canvas = new Canvas(dc);
+            canvas.Fill(corner, DarkScrollbar);
+            canvas.Dispose();
+            PInvoke.ReleaseDC(Handle, dc);
+        }
+    }
+
     /// <summary>A screen reader reads the focused window's name: make it the selected row.</summary>
     private void UpdateAccessibleName()
     {
@@ -650,6 +783,11 @@ internal sealed unsafe class StepListView : Window
                 name += ", " + subtitle;
             }
 
+            if (StepText.Duration(row) is { } duration)
+            {
+                name += ", " + duration;
+            }
+
             if (row.IsFolded)
             {
                 name += ", " + Strings.RowFolded;
@@ -657,6 +795,19 @@ internal sealed unsafe class StepListView : Window
         }
 
         PInvoke.SetWindowText(Handle, name);
+    }
+
+    /// <summary>The list's width, or more when the deepest card does not fit in it.</summary>
+    private int ContentWidth()
+    {
+        int width = ClientWidth();
+        return Math.Max(width, FirstCard + (_deepest * S(Indent)) + S(LeastCard) + width - _fitRight);
+    }
+
+    private int ClientWidth()
+    {
+        PInvoke.GetClientRect(Handle, out RECT client);
+        return client.right - client.left;
     }
 
     private int ClientHeight()
@@ -705,14 +856,16 @@ internal sealed unsafe class StepListView : Window
                     {
                         bool selected = i == _editor.Selected
                             || (several && i >= _editor.SelectionStart && i <= _editor.SelectionEnd);
-                        PaintRow(ref canvas, rows[i], selected, focused && i == _editor.Selected, i == _playing, _tops[i] - _scroll, width);
+                        PaintRow(ref canvas, rows[i], selected, focused && i == _editor.Selected, i == _playing, _tops[i] - _scroll);
                     }
                 }
 
                 if (_dragging && _dropRow >= 0)
                 {
-                    PaintDropLine(ref canvas, width);
+                    PaintDropLine(ref canvas);
                 }
+
+                PaintNumbers(ref canvas, first, paint.rcPaint.bottom, height);
             }
         }
         finally
@@ -725,6 +878,31 @@ internal sealed unsafe class StepListView : Window
         PInvoke.DeleteObject(bitmap);
         PInvoke.DeleteDC(dc);
         PInvoke.EndPaint(Handle, &paint);
+    }
+
+    /// <summary>
+    /// The step numbers, over the cards: they stay when the list is scrolled sideways, with a line where the cards go
+    /// under them.
+    /// </summary>
+    private void PaintNumbers(ref Canvas canvas, int first, int bottom, int height)
+    {
+        if (_scrollX > 0)
+        {
+            RECT column = new() { right = NumbersRight, bottom = height };
+            canvas.Fill(column, _palette.Background);
+            canvas.Fill(column with { left = column.right - Math.Max(1, S(1)) }, _palette.Border);
+        }
+
+        IReadOnlyList<StepRow> rows = _editor.Rows;
+        for (int i = first; i < rows.Count && _tops[i] - _scroll < bottom; i++)
+        {
+            if (!rows[i].IsBlockEnd)
+            {
+                int top = _tops[i] - _scroll;
+                RECT number = new() { top = top, right = _numberWidth, bottom = top + S(StepRowHeight) };
+                canvas.Label(StepText.Group(rows[i].Number), number, _fonts.Small, _palette.MutedForeground, DRAW_TEXT_FORMAT.DT_RIGHT);
+            }
+        }
     }
 
     private int LastRowStartingAtOrAbove(int y)
@@ -759,126 +937,164 @@ internal sealed unsafe class StepListView : Window
         }
     }
 
-    /// <summary>The row's title on one line, with the keys of a keyboard step drawn as keycaps.</summary>
-    /// <param name="capHeight">How tall a keycap is; it fits the title's line.</param>
-    private void PaintTitle(ref Canvas canvas, StepRow row, RECT rect, HFONT font, Rgb ink, bool selected, int capHeight)
+    /// <summary>A block's closing label: "akhir ulangi", or the keys or mouse button it held and "lepas".</summary>
+    private void PaintBlockEnd(ref Canvas canvas, StepRow row, RECT rect, bool selected)
     {
-        if (StepText.TitleKeys(row) is not { } parts)
+        Rgb fill = selected ? _palette.Background : _palette.Muted;
+        string action = StepText.CardText(row).Action;
+        switch (StepText.Uses(row))
         {
-            canvas.Label(StepText.Title(row), rect, font, ink);
-            return;
-        }
+            case HeldKeys held:
+                Keycaps.PaintTitle(ref canvas, held.Keys.Keys, action, rect, S(20), _fonts.Tiny, _fonts.Small, fill,
+                    _palette.MutedForeground, _palette, _dpi);
+                break;
 
-        Palette p = _palette;
-        int x = rect.left;
-        if (parts.Before.Length > 0)
-        {
-            int width = Math.Min(canvas.MeasureWidth(parts.Before, font) + S(2), rect.right - x);
-            canvas.Label(parts.Before, rect with { right = x + width }, font, ink);
-            x += width + S(4);
-        }
+            case HeldMouseButton mouse:
+                RECT cap = CapAt(rect.left, (rect.top + rect.bottom) / 2, S(20));
+                PaintMouseCap(ref canvas, mouse.Button, cap, _fonts.Tiny, S(11), fill);
+                canvas.Label(action, rect with { left = cap.right + S(8) }, _fonts.Small, _palette.MutedForeground);
+                break;
 
-        // On a selected row the background is the keycaps' usual fill, so they turn light there.
-        Rgb fill = selected ? p.Background : p.Muted;
-        int centerY = (rect.top + rect.bottom) / 2;
-        x = Keycaps.Paint(ref canvas, parts.Keys, x, centerY, rect.right, capHeight, _fonts.Tiny, fill, p.Border,
-            p.Foreground, _dpi);
-        if (parts.After.Length > 0 && x + S(6) < rect.right)
-        {
-            canvas.Label(parts.After, rect with { left = x + S(6) }, font, ink);
+            default:
+                canvas.Label(action, rect, _fonts.Small, _palette.MutedForeground);
+                break;
         }
     }
 
-    private void PaintRow(ref Canvas canvas, StepRow row, bool selected, bool focused, bool playing, int top, int width)
+    private static RECT CapAt(int left, int middle, int side) => new()
+    {
+        left = left, top = middle - (side / 2), right = left + side, bottom = middle - (side / 2) + side,
+    };
+
+    /// <summary>A mouse button on a keycap: the mouse with the button filled in, or a side button's name.</summary>
+    private void PaintMouseCap(ref Canvas canvas, MouseButton button, RECT cap, HFONT font, int iconSize, Rgb fill)
+    {
+        if (button is MouseButton.X1 or MouseButton.X2)
+        {
+            Keycaps.PaintCap(ref canvas, StepText.Button(button), cap, font, fill, _palette, _dpi);
+            return;
+        }
+
+        RECT face = Keycaps.PaintBlank(ref canvas, cap, fill, _palette, _dpi);
+        StepIcon.PaintMouse(ref canvas, button, (face.left + face.right) / 2f, (face.top + face.bottom) / 2f, iconSize,
+            IconStroke, _palette.Foreground);
+    }
+
+    private float IconStroke => Math.Max(1.25f, S(1) * 1.5f);
+
+    /// <summary>The lines of the blocks around the step, and the step's card.</summary>
+    private void PaintRow(ref Canvas canvas, StepRow row, bool selected, bool focused, bool playing, int top)
     {
         Palette p = _palette;
-        int height = S(row.IsBlockEnd ? EndRowHeight : StepRowHeight);
-        RECT box = new() { left = 0, top = top, right = width, bottom = top + height };
-        if (selected)
-        {
-            canvas.FillRounded(box, S(8), p.Muted);
-        }
-
-        float stroke = Math.Max(1.25f, S(1) * 1.5f);
+        RECT card = CardOf(row, top);
+        int height = card.bottom - card.top;
         float line = Math.Max(1, S(1));
-        int x = S(8);
-        if (!row.IsBlockEnd)
-        {
-            RECT number = new() { left = x, top = top, right = x + _numberWidth, bottom = top + height };
-            canvas.Label(StepText.Group(row.Number), number, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_RIGHT);
-        }
-
-        x += _numberWidth + S(12);
 
         // One rail per enclosing block; the rail runs through the gaps so it reads as one line.
         for (int d = 0; d < row.Depth; d++)
         {
-            float rail = x + d * S(RailSlot) + S(ChipSize) / 2f;
-            canvas.Line(rail, top - S(RowGap), rail, top + height + S(RowGap), line, p.Border);
+            float x = RailX(d, line);
+            canvas.Line(x, top - S(RowGap), x, top + height + S(RowGap), line, p.Border);
         }
 
-        int content = x + row.Depth * S(RailSlot);
+        if (selected)
+        {
+            canvas.FillRounded(card, S(8), p.Muted);
+        }
+
+        if (selected || !row.IsBlockEnd)
+        {
+            canvas.StrokeRounded(card, S(8), line, selected ? p.ControlBorder : p.Border);
+        }
+
         if (row.IsBlockEnd)
         {
             // "└": the block's rail turns into its closing label.
-            float rail = content + S(ChipSize) / 2f;
-            float middle = top + height / 2f;
-            canvas.Line(rail, top - S(RowGap), rail, middle, line, p.Border);
-            canvas.Line(rail, middle, rail + S(12), middle, line, p.Border);
-            RECT label = new() { left = content + S(RailSlot), top = top, right = width - S(8), bottom = top + height };
-            PaintTitle(ref canvas, row, label, _fonts.Small, p.MutedForeground, selected, S(18));
+            float rail = RailX(row.Depth, line);
+            float turn = top + (height / 2) + (line / 2);
+            canvas.Line(rail, top - S(RowGap), rail, turn + (line / 2), line, p.Border);
+            canvas.Line(rail, turn, card.left - S(4), turn, line, p.Border);
+            PaintBlockEnd(ref canvas, row, card with { left = card.left + S(CardPadding), right = card.right - S(CardPadding) },
+                selected);
         }
         else
         {
             if (IsFoldable(row))
             {
-                PaintFoldMark(ref canvas, content - S(7), top + height / 2f, row.IsFolded, p.MutedForeground);
+                PaintFoldMark(ref canvas, card.left - S(NumberGap) / 2f, top + height / 2f, row.IsFolded, p.MutedForeground);
             }
 
-            RECT chip = new() { left = content, top = top + (height - S(ChipSize)) / 2, right = content + S(ChipSize) };
-            chip.bottom = chip.top + S(ChipSize);
-            canvas.FillRounded(chip, S(6), selected ? p.Background : p.Muted);
-            StepIcon.Paint(ref canvas, StepDefaults.KindOf(row.Step), (chip.left + chip.right) / 2f, (chip.top + chip.bottom) / 2f,
-                S(16), stroke, p.Foreground);
-
-            int right = width - S(8);
-            if (StepText.Duration(row) is { } duration)
-            {
-                int durationWidth = canvas.MeasureWidth(duration, _fonts.Small) + S(2);
-                RECT durationRect = new() { left = right - durationWidth, top = top, right = right, bottom = top + height };
-                canvas.Label(duration, durationRect, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_RIGHT);
-                right -= durationWidth + S(12);
-            }
-
-            int textLeft = chip.right + S(12);
-            string? subtitle = StepText.Subtitle(row);
-            if (subtitle is null)
-            {
-                RECT title = new() { left = textLeft, top = top, right = right, bottom = top + height };
-                PaintTitle(ref canvas, row, title, _fonts.Body, p.Foreground, selected, S(20));
-            }
-            else
-            {
-                int titleHeight = S(20);
-                int subtitleHeight = S(16);
-                int textTop = top + (height - titleHeight - subtitleHeight) / 2;
-                RECT title = new() { left = textLeft, top = textTop, right = right, bottom = textTop + titleHeight };
-                RECT second = new() { left = textLeft, top = title.bottom, right = right, bottom = title.bottom + subtitleHeight };
-                PaintTitle(ref canvas, row, title, _fonts.Body, p.Foreground, selected, S(20));
-                canvas.Label(subtitle, second, _fonts.Small, p.MutedForeground);
-            }
+            PaintStep(ref canvas, row, card, selected);
         }
 
         if (focused)
         {
-            canvas.StrokeRounded(box, S(8), S(2), p.Ring);
+            canvas.StrokeRounded(card, S(8), S(2), p.Ring);
         }
 
         if (playing)
         {
-            // A bar at the left edge: the step running now, readable over a selected row too.
-            RECT bar = new() { left = 0, top = top + S(6), right = S(4), bottom = top + height - S(6) };
-            canvas.FillRounded(bar, S(2), p.Primary);
+            // A bar at the card's left edge: the step running now, readable over a selected card too.
+            RECT bar = new() { left = card.left + S(3), top = top + S(10), right = card.left + S(6), bottom = top + height - S(10) };
+            canvas.FillRounded(bar, S(3) / 2f, p.Primary);
+        }
+    }
+
+    /// <summary>
+    /// What a card says, laid out the same for every step: what it uses on the left (its keys, its mouse button, or an
+    /// icon), the details small beside it, and what it does at the right edge.
+    /// </summary>
+    private void PaintStep(ref Canvas canvas, StepRow row, RECT card, bool selected)
+    {
+        Palette p = _palette;
+        // On a selected card the background is the usual fill of chips and keycaps, so they take the list's there.
+        Rgb fill = selected ? p.Background : p.Muted;
+        int middle = (card.top + card.bottom) / 2;
+        RECT line = card with { left = card.left + S(CardPadding), right = card.right - S(10) };
+        (string action, string? details) = StepText.CardText(row);
+        HoldTarget? uses = StepText.Uses(row);
+
+        if (uses is HeldKeys held)
+        {
+            int keysWidth = Keycaps.Measure(ref canvas, held.Keys.Keys, S(ChipSize), _fonts.BodyStrong, _dpi);
+            int textWidth = canvas.MeasureWidth(action, _fonts.Body)
+                + (details is null ? 0 : canvas.MeasureWidth(details, _fonts.Small) + S(DetailsGap)) + S(4);
+            if (line.left + keysWidth + S(12) + textWidth <= line.right)
+            {
+                Keycaps.Paint(ref canvas, held.Keys.Keys, line.left, middle, line.right, S(ChipSize), _fonts.BodyStrong, fill, p, _dpi);
+                line.left += keysWidth + S(12);
+            }
+            else
+            {
+                // A long combination takes the first line, in smaller keycaps, and the texts go below it.
+                int top = middle - S(TitleHeight + LineHeight) / 2;
+                Keycaps.Paint(ref canvas, held.Keys.Keys, line.left, top + S(TitleHeight) / 2, line.right, S(TitleHeight),
+                    _fonts.SmallStrong, fill, p, _dpi);
+                line.top = top + S(TitleHeight);
+                line.bottom = line.top + S(LineHeight);
+            }
+        }
+        else
+        {
+            RECT cap = CapAt(line.left, middle, S(ChipSize));
+            line.left = cap.right + S(12);
+            if (uses is HeldMouseButton mouse)
+            {
+                PaintMouseCap(ref canvas, mouse.Button, cap, _fonts.BodyStrong, S(16), fill);
+            }
+            else
+            {
+                RECT face = Keycaps.PaintBlank(ref canvas, cap, fill, p, _dpi);
+                StepIcon.Paint(ref canvas, row.Step, (face.left + face.right) / 2f, (face.top + face.bottom) / 2f, S(16),
+                    IconStroke, p.Foreground);
+            }
+        }
+
+        canvas.Label(action, line, _fonts.Body, p.Foreground, DRAW_TEXT_FORMAT.DT_RIGHT);
+        if (details is not null)
+        {
+            line.right -= canvas.MeasureWidth(action, _fonts.Body) + S(DetailsGap);
+            canvas.Label(details, line, _fonts.Small, p.MutedForeground);
         }
     }
 }

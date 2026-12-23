@@ -102,7 +102,7 @@ internal sealed unsafe partial class EditorWindow
         _panelControls.Add(_keyCapture.Hwnd);
         _keyList = AddPanelButton(ButtonKind.Select, () => Strings.KeyCaptureList);
         _keyActionSegments = AddSegments(() => Strings.InspectorAction,
-            () => Strings.InspectorKeyPress, () => Strings.InspectorKeyDown, () => Strings.InspectorKeyUp);
+            () => Strings.InspectorKeyPress, () => Strings.InspectorActionHold, () => Strings.InspectorKeyDown, () => Strings.InspectorKeyUp);
         _mouseButtonSelect = AddPanelButton(ButtonKind.Select, label: null);
         _clickActionSelect = AddPanelButton(ButtonKind.Select, label: null);
         _ticks = AddPanelField(StepField.Ticks, () => Strings.InspectorTicks, 3, digitsOnly: true);
@@ -135,6 +135,7 @@ internal sealed unsafe partial class EditorWindow
             segments[i] = AddPanelButton(ButtonKind.Segment, text, () => label() + ": " + text());
         }
 
+        _ = new SegmentGroup(segments);
         return segments;
     }
 
@@ -142,7 +143,7 @@ internal sealed unsafe partial class EditorWindow
         Func<string>? suffix = null, bool digitsOnly = false, bool multiline = false)
     {
         // A STATIC right before the EDIT is where screen readers take the field's name from; it is never seen.
-        HWND name = CreateChild("STATIC", label(), default, Handle, StaticId);
+        HWND name = CreateChild("STATIC", string.Empty, default, Handle, StaticId);
 
         int id = FirstFieldId + _fields.Count;
         WINDOW_STYLE style = WINDOW_STYLE.WS_TABSTOP | (multiline
@@ -161,6 +162,7 @@ internal sealed unsafe partial class EditorWindow
         }
 
         var textField = new TextField(edit, id, field, label, suffix) { Prefix = prefix, NameLabel = name };
+        textField.Relabel();
         _fields.Add(textField);
         _panelControls.Add(edit);
         return textField;
@@ -206,7 +208,7 @@ internal sealed unsafe partial class EditorWindow
         _error = null;
         foreach (TextField field in _fields)
         {
-            field.HasError = false;
+            field.SetError(null);
         }
 
         if (_editor.Selected < 0 || _editor.SelectedCount > 1 || _editor.Rows[_editor.Selected].IsBlockEnd)
@@ -277,7 +279,17 @@ internal sealed unsafe partial class EditorWindow
     {
         foreach (TextField field in _fields)
         {
-            field.HasError = errors.Any(e => e.Field.Equals(field.Field));
+            Func<string>? text = null;
+            foreach (StepFieldError error in errors)
+            {
+                if (field.Field.Equals(error.Field))
+                {
+                    text = () => ErrorText(error.Error);
+                    break;
+                }
+            }
+
+            field.SetError(text);
         }
 
         _error = errors.Count == 0 ? null : string.Join(" ", errors.Select(e => ErrorText(e.Error)).Distinct());
@@ -373,7 +385,7 @@ internal sealed unsafe partial class EditorWindow
         }
         else if (Segment(_keyActionSegments, id) is { } keyAction)
         {
-            Commit(ReadControls() with { KeyAction = (KeyAction)keyAction });
+            Commit(ReadControls() with { KeyAction = (KeyStepAction)keyAction });
         }
         else if (Segment(_positionSegments, id) is { } position)
         {
@@ -391,7 +403,7 @@ internal sealed unsafe partial class EditorWindow
         else if (id == _clickActionSelect.Id)
         {
             ClickAction action = PopupChoice.Choose(Handle, _clickActionSelect.Hwnd,
-                [.. Enum.GetValues<ClickAction>().Select(a => (a, ClickActionName(a)))], shown.ClickAction, _palette, _fonts, _host.Modal);
+                [.. shown.OfferedClickActions.Select(a => (a, ClickActionName(a)))], shown.ClickAction, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { ClickAction = action });
         }
         else if (id == _unitSelect.Id)
@@ -501,7 +513,7 @@ internal sealed unsafe partial class EditorWindow
 
                 break;
             case Native.EN_CHANGE when !_loading && field.HasError:
-                field.HasError = false;
+                field.SetError(null);
                 if (_fields.TrueForAll(f => !f.HasError))
                 {
                     _error = null;
@@ -542,7 +554,7 @@ internal sealed unsafe partial class EditorWindow
             IReadOnlyList<InspectorRow> rows = _editor.SelectedCount > 1 ? InspectorLayout.SelectionRows()
                 : InspectorLayout.Rows(kind,
                     form?.Hold ?? HoldTargetKind.Keys, form?.Position ?? PositionMode.Cursor, form?.Repeat ?? RepeatMode.Count,
-                    _error is not null, blockEnd: form is null);
+                    form?.HasDuration ?? false, _error is not null, blockEnd: form is null);
             var choices = new Queue<Choice>(form is null ? [] : ChoicesFor(kind, form));
 
             int top = _inspector.top;
@@ -552,19 +564,20 @@ internal sealed unsafe partial class EditorWindow
                 switch (inspectorRow)
                 {
                     case InspectorRow.Choice:
-                        PlaceChoice(choices.Dequeue(), rect, visible);
+                        PlaceChoice(choices.Dequeue(), rect, ref measure, visible);
                         break;
                     case InspectorRow.Pair:
                         int half = (width - S(InspectorLayout.Gap)) / 2;
-                        PlaceChoice(new Choice(Strings.InspectorHoldMouse, [_mouseButtonSelect]), Rect(left, top, half, rect.bottom - top), visible);
+                        PlaceChoice(new Choice(Strings.InspectorHoldMouse, [_mouseButtonSelect]),
+                            Rect(left, top, half, rect.bottom - top), ref measure, visible);
                         PlaceChoice(new Choice(Strings.InspectorAction, [_clickActionSelect]),
-                            Rect(rect.right - half, top, half, rect.bottom - top), visible);
+                            Rect(rect.right - half, top, half, rect.bottom - top), ref measure, visible);
                         break;
                     case InspectorRow.KeyCapture:
                         PlaceKeyCapture(rect, visible);
                         break;
                     case InspectorRow.Number:
-                        PlaceNumber(row.Step, rect, ref measure, visible);
+                        PlaceNumber(form!, rect, ref measure, visible);
                         break;
                     case InspectorRow.Coordinates:
                         PlaceCoordinates(rect, ref measure, visible);
@@ -623,16 +636,17 @@ internal sealed unsafe partial class EditorWindow
         {
             StepKind.Click => [position],
             StepKind.Scroll => [new Choice(Strings.InspectorDirection, _directionSegments), position],
-            StepKind.Key => [new Choice(Strings.InspectorAction, _keyActionSegments)],
-            StepKind.HoldFor or StepKind.HoldWhile when form.Hold == HoldTargetKind.Keys => [hold],
-            StepKind.HoldFor or StepKind.HoldWhile => [hold, new Choice(Strings.InspectorHoldMouse, [_mouseButtonSelect]), position],
+            // The offered actions are the first ones of the enum, and the segments are in its order.
+            StepKind.Key => [new Choice(Strings.InspectorAction, _keyActionSegments[..form.OfferedKeyActions.Count])],
+            StepKind.HoldWhile when form.Hold == HoldTargetKind.Keys => [hold],
+            StepKind.HoldWhile => [hold, new Choice(Strings.InspectorHoldMouse, [_mouseButtonSelect]), position],
             StepKind.Repeat => [new Choice(Strings.InspectorRepeat, _repeatSegments)],
             _ => [],
         };
     }
 
     /// <summary>A label, and below it a select or a segmented track.</summary>
-    private void PlaceChoice(Choice choice, RECT rect, HashSet<HWND> visible)
+    private void PlaceChoice(Choice choice, RECT rect, ref Canvas measure, HashSet<HWND> visible)
     {
         int width = rect.right - rect.left;
         _panelTexts.Add(new PanelText(choice.Label, Rect(rect.left, rect.top, width, S(16)), PanelTextStyle.Label));
@@ -646,13 +660,43 @@ internal sealed unsafe partial class EditorWindow
 
         _tracks.Add(control);
         int inner = width - 2 * S(TrackInset);
+        int[] ends = SegmentEnds(choice.Controls, inner, ref measure);
         for (int i = 0; i < choice.Controls.Length; i++)
         {
-            int start = control.left + S(TrackInset) + inner * i / choice.Controls.Length;
-            int end = control.left + S(TrackInset) + inner * (i + 1) / choice.Controls.Length;
-            Place(choice.Controls[i].Hwnd, Rect(start, control.top + S(TrackInset), end - start, S(FieldHeight) - 2 * S(TrackInset)));
+            int start = i == 0 ? 0 : ends[i - 1];
+            Place(choice.Controls[i].Hwnd, Rect(control.left + S(TrackInset) + start, control.top + S(TrackInset), ends[i] - start,
+                S(FieldHeight) - 2 * S(TrackInset)));
             visible.Add(choice.Controls[i].Hwnd);
         }
+    }
+
+    /// <summary>
+    /// Where each segment of a track ends. The segments are equally wide, unless a label needs more than its share:
+    /// then every label gets the same space around it, so none is cut.
+    /// </summary>
+    private int[] SegmentEnds(OwnerButton[] segments, int width, ref Canvas measure)
+    {
+        // The chosen label is the bold one, so every label is measured as if it were chosen.
+        var labels = new int[segments.Length];
+        int widest = 0;
+        int total = 0;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            labels[i] = measure.MeasureWidth(segments[i].Text, _fonts.BodyStrong);
+            widest = Math.Max(widest, labels[i]);
+            total += labels[i];
+        }
+
+        bool equal = widest + 2 * S(8) <= width / segments.Length;
+        var ends = new int[segments.Length];
+        int used = 0;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            used += labels[i];
+            ends[i] = equal ? width * (i + 1) / segments.Length : used + (width - total) * (i + 1) / segments.Length;
+        }
+
+        return ends;
     }
 
     private void PlaceKeyCapture(RECT rect, HashSet<HWND> visible)
@@ -668,14 +712,15 @@ internal sealed unsafe partial class EditorWindow
     }
 
     /// <summary>Label and help on the left, the number field (and its unit) on the right.</summary>
-    private void PlaceNumber(MacroStep step, RECT rect, ref Canvas measure, HashSet<HWND> visible)
+    private void PlaceNumber(StepForm form, RECT rect, ref Canvas measure, HashSet<HWND> visible)
     {
-        (string label, string help, TextField field, int fieldWidth, OwnerButton? unit) = step switch
+        (string label, string help, TextField field, int fieldWidth, OwnerButton? unit) = form.Kind switch
         {
-            WaitStep => (Strings.InspectorDuration, Strings.InspectorWaitHelp, _duration, DurationFieldWidth, _unitSelect),
-            HoldForStep hold => (Strings.InspectorDuration, StepText.Capitalize(Format(Strings.InspectorHoldHelp, StepText.Target(hold.Target))),
+            StepKind.Wait => (Strings.InspectorDuration, Strings.InspectorWaitHelp, _duration, DurationFieldWidth, _unitSelect),
+            StepKind.Key or StepKind.Click => (Strings.InspectorDuration,
+                StepText.Capitalize(Format(Strings.InspectorHoldHelp, StepText.Target(HeldBy(form)))),
                 _duration, DurationFieldWidth, _unitSelect),
-            ScrollStep => (Strings.InspectorTicks, Strings.InspectorTicksHelp, _ticks, TicksFieldWidth, (OwnerButton?)null),
+            StepKind.Scroll => (Strings.InspectorTicks, Strings.InspectorTicksHelp, _ticks, TicksFieldWidth, (OwnerButton?)null),
             _ => (Strings.InspectorRounds, Strings.InspectorRoundsHelp, _repeatCount, RoundsFieldWidth, null),
         };
 
@@ -695,6 +740,9 @@ internal sealed unsafe partial class EditorWindow
         _panelTexts.Add(new PanelText(label, Rect(rect.left, rect.top, textWidth, S(16)), PanelTextStyle.Label));
         _panelTexts.Add(new PanelText(help, Rect(rect.left, rect.top + S(20), textWidth, S(16)), PanelTextStyle.Help));
     }
+
+    private static HoldTarget HeldBy(StepForm form) =>
+        form.Kind == StepKind.Key ? new HeldKeys(form.Keys) : new HeldMouseButton(form.Button, null);
 
     /// <summary>X, Y and "Pilih di layar" side by side.</summary>
     private void PlaceCoordinates(RECT rect, ref Canvas measure, HashSet<HWND> visible)
@@ -763,11 +811,20 @@ internal sealed unsafe partial class EditorWindow
 
     private static string RepeatSummary(RepeatStep repeat)
     {
+        // A block inside that never ends: there is no time per pass, nor a total.
+        if (MacroAnalyzer.TotalDurationUs(repeat.Steps) is not { } once)
+        {
+            return StepText.Summary(repeat.Steps);
+        }
+
         long stepCount = MacroSummary.CountSteps(repeat.Steps);
         string count = StepText.Group(stepCount);
-        string round = MacroAnalyzer.TotalDurationUs(repeat.Steps) is { } once ? StepText.Duration(once) : Strings.RowForever;
-        string total = MacroAnalyzer.TotalDurationUs(StepList.Of(repeat)) is { } all ? StepText.Duration(all) : Strings.RowForever;
-        return Format(Plural.Pick(stepCount, Strings.InspectorRepeatSummaryOne, Strings.InspectorRepeatSummary), count, round, total);
+        string round = StepText.Duration(once);
+        return MacroAnalyzer.TotalDurationUs(StepList.Of(repeat)) is { } total
+            ? Format(Plural.Pick(stepCount, Strings.InspectorRepeatSummaryOne, Strings.InspectorRepeatSummary), count, round,
+                StepText.Duration(total))
+            : Format(Plural.Pick(stepCount, Strings.InspectorRepeatForeverSummaryOne, Strings.InspectorRepeatForeverSummary),
+                count, round);
     }
 
     private void SetFieldText(TextField field, string text)
@@ -782,11 +839,7 @@ internal sealed unsafe partial class EditorWindow
     {
         for (int i = 0; i < segments.Length; i++)
         {
-            if (segments[i].Checked != (i == index))
-            {
-                segments[i].Checked = i == index;
-                PInvoke.InvalidateRect(segments[i].Hwnd, (RECT*)null, false);
-            }
+            segments[i].Checked = i == index;
         }
     }
 
@@ -816,6 +869,7 @@ internal sealed unsafe partial class EditorWindow
     {
         ClickAction.Single => Strings.ClickSingle,
         ClickAction.Double => Strings.ClickDouble,
+        ClickAction.Hold => Strings.InspectorActionHold,
         ClickAction.Down => Strings.InspectorClickDown,
         _ => Strings.InspectorClickUp,
     };

@@ -48,6 +48,15 @@ internal unsafe ref struct Canvas
         PInvoke.GdipDeletePath(path);
     }
 
+    /// <summary>Fills only the part of a rounded shape that lies inside <paramref name="part"/>.</summary>
+    public void FillRoundedPart(RECT rect, float radius, RECT part, Rgb color)
+    {
+        PInvoke.GdipSetClipRectI(Graphics, part.left, part.top, part.right - part.left, part.bottom - part.top,
+            CombineMode.CombineModeReplace);
+        FillRounded(rect, radius, color);
+        PInvoke.GdipResetClip(Graphics);
+    }
+
     /// <summary>Strokes inside <paramref name="rect"/>, like a CSS border.</summary>
     public void StrokeRounded(RECT rect, float radius, float width, Rgb color)
     {

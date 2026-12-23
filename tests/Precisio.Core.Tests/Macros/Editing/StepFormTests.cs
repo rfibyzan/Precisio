@@ -62,6 +62,7 @@ public class StepFormTests
 
     [Theory]
     [InlineData(ClickAction.Double)]
+    [InlineData(ClickAction.Hold)]
     [InlineData(ClickAction.Down)]
     [InlineData(ClickAction.Up)]
     public void Read_click_actions_keep_button_and_position(ClickAction action)
@@ -72,10 +73,87 @@ public class StepFormTests
         MacroStep expected = action switch
         {
             ClickAction.Double => Click(MouseButton.Right, 2, At(7, 8)),
+            ClickAction.Hold => HoldForMouse(MouseButton.Right, At(7, 8), 1000),
             ClickAction.Down => new MouseButtonStep(MouseButton.Right, ButtonAction.Down, At(7, 8)),
             _ => new MouseButtonStep(MouseButton.Right, ButtonAction.Up, At(7, 8)),
         };
         form.Read(current).Step.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(KeyStepAction.Press)]
+    [InlineData(KeyStepAction.Hold)]
+    [InlineData(KeyStepAction.Down)]
+    [InlineData(KeyStepAction.Up)]
+    public void Read_key_actions_keep_the_keys(KeyStepAction action)
+    {
+        var current = Press(Keys.Ctrl, Keys.S);
+        var form = StepForm.From(current, Comma) with { KeyAction = action };
+
+        MacroStep expected = action switch
+        {
+            KeyStepAction.Press => current,
+            KeyStepAction.Hold => HoldFor(KeyChord.Of(Keys.Ctrl, Keys.S), 1000),
+            KeyStepAction.Down => Key(KeyAction.Down, Keys.Ctrl, Keys.S),
+            _ => Key(KeyAction.Up, Keys.Ctrl, Keys.S),
+        };
+        form.Read(current).Step.Should().Be(expected);
+    }
+
+    [Fact]
+    public void Down_and_up_are_not_offered_for_steps_made_by_hand()
+    {
+        MacroStep[] steps = [Press(Keys.F), HoldFor(KeyChord.Of(Keys.W), 5), Click(MouseButton.Left, 2, null), HoldForMouse(MouseButton.Left, null, 5)];
+
+        foreach (var form in steps.Select(step => StepForm.From(step, Comma)))
+        {
+            form.OfferedKeyActions.Should().Equal(KeyStepAction.Press, KeyStepAction.Hold);
+            form.OfferedClickActions.Should().Equal(ClickAction.Single, ClickAction.Double, ClickAction.Hold);
+        }
+    }
+
+    [Theory]
+    [InlineData(KeyAction.Down, ButtonAction.Down)]
+    [InlineData(KeyAction.Up, ButtonAction.Up)]
+    public void Down_and_up_are_offered_for_recorded_steps(KeyAction key, ButtonAction button)
+    {
+        StepForm.From(Key(key, Keys.W), Comma).OfferedKeyActions.Should().Equal(Enum.GetValues<KeyStepAction>());
+        StepForm.From(new MouseButtonStep(MouseButton.Left, button, null), Comma).OfferedClickActions
+            .Should().Equal(Enum.GetValues<ClickAction>());
+    }
+
+    [Fact]
+    public void A_timed_hold_can_become_another_action()
+    {
+        var keys = HoldFor(KeyChord.Of(Keys.W), 2000);
+        var mouse = HoldForMouse(MouseButton.Middle, At(3, 4), 500);
+
+        (StepForm.From(keys, Comma) with { KeyAction = KeyStepAction.Press }).Read(keys).Step.Should().Be(Press(Keys.W));
+        (StepForm.From(mouse, Comma) with { ClickAction = ClickAction.Single }).Read(mouse).Step
+            .Should().Be(Click(MouseButton.Middle, 1, At(3, 4)));
+    }
+
+    [Fact]
+    public void Only_waits_and_timed_holds_have_a_duration()
+    {
+        MacroStep[] timed = [Wait(1), HoldFor(KeyChord.Of(Keys.W), 5), HoldForMouse(MouseButton.Left, null, 5)];
+        MacroStep[] instant =
+        [
+            Press(Keys.A), Key(KeyAction.Down, Keys.A), Click(MouseButton.Left, 1, null), MouseDown(MouseButton.Left, null),
+            Scroll(ScrollDirection.Down, 3, null), Move(At(1, 2)), Type("a"), Repeat(5, Wait(1)), HoldWhile(Keys.Shift, Wait(1)),
+        ];
+
+        timed.Should().OnlyContain(step => StepForm.From(step, Comma).HasDuration);
+        instant.Should().OnlyContain(step => !StepForm.From(step, Comma).HasDuration);
+    }
+
+    [Fact]
+    public void A_duration_that_is_not_shown_is_not_checked()
+    {
+        var current = HoldFor(KeyChord.Of(Keys.W), 5);
+        var form = StepForm.From(current, Comma) with { Duration = "abc", KeyAction = KeyStepAction.Press };
+
+        form.Read(current).Step.Should().Be(Press(Keys.W));
     }
 
     [Fact]
@@ -99,6 +177,10 @@ public class StepFormTests
         {
             HoldFor(KeyChord.Of(Keys.W), 5), f => f with { Duration = "0,5", Unit = DurationUnit.Milliseconds },
             [new(StepField.Duration, StepFormError.DurationTooShort)]
+        },
+        {
+            HoldForMouse(MouseButton.Left, At(1, 1), 5), f => f with { X = "", Duration = "0" },
+            [new(StepField.X, StepFormError.NotAWholeNumber), new(StepField.Duration, StepFormError.DurationTooShort)]
         },
         { Scroll(ScrollDirection.Down, 3, null), f => f with { Ticks = "0" }, [new(StepField.Ticks, StepFormError.TicksOutOfRange)] },
         { Scroll(ScrollDirection.Down, 3, null), f => f with { Ticks = "101" }, [new(StepField.Ticks, StepFormError.TicksOutOfRange)] },
@@ -168,7 +250,7 @@ public class StepFormTests
     [Fact]
     public void WithHold_mouse_starts_with_the_left_button_at_the_cursor()
     {
-        var form = StepForm.From(HoldFor(KeyChord.Of(Keys.W), 5), Comma).WithHold(HoldTargetKind.MouseButton);
+        var form = StepForm.From(HoldWhile(Keys.W), Comma).WithHold(HoldTargetKind.MouseButton);
 
         form.Hold.Should().Be(HoldTargetKind.MouseButton);
         form.Button.Should().Be(MouseButton.Left);
@@ -179,7 +261,7 @@ public class StepFormTests
     [Fact]
     public void WithHold_keys_starts_with_shift()
     {
-        var form = StepForm.From(HoldForMouse(MouseButton.Right, At(1, 2), 5), Comma).WithHold(HoldTargetKind.Keys);
+        var form = StepForm.From(HoldWhile(MouseButton.Right, At(1, 2)), Comma).WithHold(HoldTargetKind.Keys);
 
         form.Hold.Should().Be(HoldTargetKind.Keys);
         form.Keys.Should().Be(KeyChord.Of(Keys.Shift));
@@ -188,7 +270,7 @@ public class StepFormTests
     [Fact]
     public void WithHold_the_same_kind_changes_nothing()
     {
-        var form = StepForm.From(HoldForMouse(MouseButton.Right, At(1, 2), 5), Comma);
+        var form = StepForm.From(HoldWhile(MouseButton.Right, At(1, 2)), Comma);
 
         form.WithHold(HoldTargetKind.MouseButton).Should().Be(form);
     }

@@ -66,15 +66,16 @@ public static class InspectorLayout
         _ => throw new ArgumentOutOfRangeException(nameof(row)),
     };
 
+    /// <param name="timed">Whether the action is a timed hold, which has a duration.</param>
     /// <param name="error">Whether a field shows an error message.</param>
     /// <param name="blockEnd">Whether the selected row is the end of a block, which has no settings.</param>
     public static IReadOnlyList<InspectorRow> Rows(StepKind kind, HoldTargetKind hold, PositionMode position,
-        RepeatMode repeat, bool error, bool blockEnd)
+        RepeatMode repeat, bool timed, bool error, bool blockEnd)
     {
         var rows = new List<InspectorRow> { InspectorRow.Header };
         if (!blockEnd)
         {
-            AddFields(rows, kind, hold, position, repeat);
+            AddFields(rows, kind, hold, position, repeat, timed);
             if (error)
             {
                 rows.Add(InspectorRow.Error);
@@ -93,7 +94,8 @@ public static class InspectorLayout
     public static int TotalHeight(IReadOnlyList<InspectorRow> rows) =>
         rows.Sum(Height) + (Gap * Math.Max(0, rows.Count - 1));
 
-    private static void AddFields(List<InspectorRow> rows, StepKind kind, HoldTargetKind hold, PositionMode position, RepeatMode repeat)
+    private static void AddFields(List<InspectorRow> rows, StepKind kind, HoldTargetKind hold, PositionMode position,
+        RepeatMode repeat, bool timed)
     {
         switch (kind)
         {
@@ -103,6 +105,7 @@ public static class InspectorLayout
             case StepKind.Click:
                 rows.Add(InspectorRow.Pair);
                 AddPosition(rows, position);
+                AddDuration(rows, timed);
                 break;
             case StepKind.Scroll:
                 rows.Add(InspectorRow.Choice);
@@ -115,10 +118,7 @@ public static class InspectorLayout
             case StepKind.Key:
                 rows.Add(InspectorRow.KeyCapture);
                 rows.Add(InspectorRow.Choice);
-                break;
-            case StepKind.HoldFor:
-                AddHoldTarget(rows, hold, position);
-                rows.Add(InspectorRow.Number);
+                AddDuration(rows, timed);
                 break;
             case StepKind.TypeText:
                 rows.Add(InspectorRow.Text);
@@ -151,6 +151,14 @@ public static class InspectorLayout
 
         rows.Add(InspectorRow.Choice);
         AddPosition(rows, position);
+    }
+
+    private static void AddDuration(List<InspectorRow> rows, bool timed)
+    {
+        if (timed)
+        {
+            rows.Add(InspectorRow.Number);
+        }
     }
 
     private static void AddPosition(List<InspectorRow> rows, PositionMode position)

@@ -177,6 +177,9 @@ internal sealed unsafe partial class EditorWindow : Window
 
                 return default;
 
+            case PInvoke.WM_CTLCOLORBTN:
+                return ButtonPainter.EraseColor((HDC)(nint)wParam.Value, _buttons.Find(b => b.Hwnd == (HWND)lParam.Value)?.Kind, _palette);
+
             case PInvoke.WM_CTLCOLOREDIT:
             case PInvoke.WM_CTLCOLORSTATIC:
                 return FieldPainter.ColorEdit((HDC)(nint)wParam.Value, enabled: message == PInvoke.WM_CTLCOLOREDIT, _palette);

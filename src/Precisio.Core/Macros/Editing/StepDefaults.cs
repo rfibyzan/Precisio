@@ -11,7 +11,6 @@ public enum StepKind
     Key,
     TypeText,
     Wait,
-    HoldFor,
     Repeat,
     HoldWhile,
 }
@@ -30,22 +29,23 @@ public static class StepDefaults
         StepKind.Key => new KeyStep(KeyChord.Of(Keys.A), KeyAction.Press),
         StepKind.TypeText => new TypeTextStep("teks"),
         StepKind.Wait => new WaitStep(OneSecondUs),
-        StepKind.HoldFor => new HoldForStep(new HeldKeys(KeyChord.Of(Keys.Shift)), OneSecondUs),
         StepKind.Repeat => new RepeatStep(2, StepList.Empty),
         StepKind.HoldWhile => new HoldWhileStep(new HeldKeys(KeyChord.Of(Keys.Shift)), StepList.Empty),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    /// <summary>The menu entry a step belongs to; a separate button down or up counts as a click.</summary>
+    /// <summary>
+    /// The menu entry a step belongs to. What is done to a key or a mouse button is the step's action, so a timed
+    /// hold, and a button going down or up on its own, belong to the keyboard or the mouse entry.
+    /// </summary>
     public static StepKind KindOf(MacroStep step) => step switch
     {
-        ClickStep or MouseButtonStep => StepKind.Click,
+        ClickStep or MouseButtonStep or HoldForStep { Target: HeldMouseButton } => StepKind.Click,
         ScrollStep => StepKind.Scroll,
         MoveStep => StepKind.Move,
-        KeyStep => StepKind.Key,
+        KeyStep or HoldForStep => StepKind.Key,
         TypeTextStep => StepKind.TypeText,
         WaitStep => StepKind.Wait,
-        HoldForStep => StepKind.HoldFor,
         RepeatStep => StepKind.Repeat,
         HoldWhileStep => StepKind.HoldWhile,
         _ => throw new ArgumentException($"Unknown step type {step?.GetType().Name}.", nameof(step)),

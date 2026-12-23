@@ -62,12 +62,13 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _macroSave = AddButton(ButtonKind.Outline, () => Strings.MacroSave);
         _macroEdit = AddButton(ButtonKind.Outline, () => Strings.MacroEdit);
 
-        _speedButtons = MacroPlaybackForm.SpeedPresets.Select(speed => AddButton(ButtonKind.Segment, () => SpeedText(speed))).ToArray();
+        _speedButtons = MacroPlaybackForm.SpeedPresets.Select(speed => AddButton(ButtonKind.Segment, () => SpeedText(speed), () => Strings.Speed)).ToArray();
+        _ = new SegmentGroup(_speedButtons);
 
-        _playCountMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackCount);
+        _playCountMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackCount, () => Strings.Repeat);
         _playCount = AddField(PlaybackField.RepeatCount, () => Strings.PlaybackCount, _settings.Playback.RepeatCount, () => Strings.SuffixTimes, digitsOnly: true);
-        _playForeverMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackForever);
-        _playForMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackFor);
+        _playForeverMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackForever, () => Strings.Repeat);
+        _playForMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackFor, () => Strings.Repeat);
         _playMinutes = AddField(PlaybackField.DurationMinutes, () => Strings.PlaybackFor, _settings.Playback.DurationMinutes, () => Strings.SuffixMinutes, digitsOnly: true);
 
         _record = AddButton(ButtonKind.Outline, () => Strings.Record);
@@ -95,7 +96,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         {
             if (field.Page is { } owner)
             {
-                PInvoke.ShowWindow(field.Edit, owner == page ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
+                SHOW_WINDOW_CMD show = owner == page ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE;
+                PInvoke.ShowWindow(field.NameLabel, show);
+                PInvoke.ShowWindow(field.Edit, show);
             }
         }
     }
@@ -193,7 +196,17 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         PlaybackFormResult result = ReadPlaybackForm().Parse();
         foreach (TextField field in _fields)
         {
-            field.HasError = result.Errors.Any(e => field.Field.Equals(e.Field));
+            Func<string>? text = null;
+            foreach (PlaybackFieldError error in result.Errors)
+            {
+                if (field.Field.Equals(error.Field))
+                {
+                    text = () => PlaybackErrorText(error);
+                    break;
+                }
+            }
+
+            field.SetError(text);
         }
 
         if (result.Options is not { } options)
@@ -460,9 +473,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         }
 
         string body = string.Format(CultureInfo.CurrentCulture, Strings.UnsavedBody, _document.FileName ?? Strings.MacroUntitled);
-        MESSAGEBOX_RESULT answer = Modal(() => PInvoke.MessageBox(Handle, body, Strings.UnsavedTitle,
-            MESSAGEBOX_STYLE.MB_YESNOCANCEL | MESSAGEBOX_STYLE.MB_ICONWARNING));
-        return answer switch
+        return Modal(() => UnsavedDialog.Show(Handle, body)) switch
         {
             MESSAGEBOX_RESULT.IDYES => SaveMacro(),
             MESSAGEBOX_RESULT.IDNO => true,
@@ -544,10 +555,6 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _playCountMode.Checked = _playbackMode == PlaybackRepeatMode.Count;
         _playForeverMode.Checked = _playbackMode == PlaybackRepeatMode.UntilStopped;
         _playForMode.Checked = _playbackMode == PlaybackRepeatMode.ForDuration;
-        foreach (OwnerButton button in _speedButtons.Append(_playCountMode).Append(_playForeverMode).Append(_playForMode))
-        {
-            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
-        }
     }
 
     /// <summary>"Putaran 2 dari 3" or "Putaran 2"; empty while there is nothing to play.</summary>
@@ -611,8 +618,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             _fields.First(f => f.Field.Equals(error.Field)).Name),
     };
 
-    /// <summary>"0.25x", as the design writes the speeds.</summary>
-    private static string SpeedText(double speed) => speed.ToString(CultureInfo.InvariantCulture) + "x";
+    /// <summary>"0,25x" or "0.25x", with the language's decimal separator.</summary>
+    private static string SpeedText(double speed) =>
+        speed.ToString(CultureInfo.InvariantCulture).Replace(".", Strings.DecimalSeparator) + "x";
 
     /// <summary>Groups thousands with the language's separator: "1.284" or "1,284".</summary>
     private static string GroupThousands(long value) => StepText.Group(value);

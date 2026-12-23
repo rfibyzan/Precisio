@@ -53,6 +53,7 @@ internal sealed unsafe partial class MainWindow : Window
     private const uint StatusRefreshMs = 250;
 
     private const int IdOk = 1;
+    private const int StaticId = 0xFFFF;
 
     private readonly List<OwnerButton> _buttons = [];
     private readonly List<TextField> _fields = [];
@@ -249,6 +250,9 @@ internal sealed unsafe partial class MainWindow : Window
 
                 return (LRESULT)1;
 
+            case PInvoke.WM_CTLCOLORBTN:
+                return ButtonPainter.EraseColor((HDC)(nint)wParam.Value, _buttons.Find(b => b.Hwnd == (HWND)lParam.Value)?.Kind, _palette);
+
             case PInvoke.WM_CTLCOLOREDIT:
             case PInvoke.WM_CTLCOLORSTATIC:
                 return FieldPainter.ColorEdit((HDC)(nint)wParam.Value, enabled: message == PInvoke.WM_CTLCOLOREDIT, _palette);
@@ -348,6 +352,7 @@ internal sealed unsafe partial class MainWindow : Window
         _creatingPage = null;
         _tabAutoClicker = AddButton(ButtonKind.Segment, () => Strings.TabAutoClicker);
         _tabMacro = AddButton(ButtonKind.Segment, () => Strings.TabMacro);
+        _ = new SegmentGroup(_tabAutoClicker, _tabMacro);
 
         _creatingPage = Page.AutoClicker;
         AutoClickerForm saved = _settings.AutoClicker;
@@ -357,17 +362,17 @@ internal sealed unsafe partial class MainWindow : Window
         _milliseconds = AddField(AutoClickerField.Milliseconds, () => Strings.Milliseconds, saved.Milliseconds, suffix: null, digitsOnly: true);
         _intervalJitter = AddField(AutoClickerField.IntervalJitter, () => Strings.IntervalJitter, saved.IntervalJitter, () => Strings.SuffixPlusMinusMs, digitsOnly: true);
 
-        _buttonSelect = AddButton(ButtonKind.Select, () => ButtonName(_mouseButton));
-        _clickTypeSelect = AddButton(ButtonKind.Select, () => ClickTypeName(_clickType));
+        _buttonSelect = AddButton(ButtonKind.Select, () => ButtonName(_mouseButton), () => Strings.MouseButton);
+        _clickTypeSelect = AddButton(ButtonKind.Select, () => ClickTypeName(_clickType), () => Strings.ClickType);
 
-        _repeatUntilStopped = AddButton(ButtonKind.Radio, () => Strings.RepeatUntilStopped);
-        _repeatCountMode = AddButton(ButtonKind.Radio, () => Strings.RepeatCount);
+        _repeatUntilStopped = AddButton(ButtonKind.Radio, () => Strings.RepeatUntilStopped, () => Strings.Repeat);
+        _repeatCountMode = AddButton(ButtonKind.Radio, () => Strings.RepeatCount, () => Strings.Repeat);
         _repeatCount = AddField(AutoClickerField.RepeatCount, () => Strings.RepeatCountField, saved.RepeatCount, () => Strings.SuffixTimes, digitsOnly: true);
 
-        _positionCursor = AddButton(ButtonKind.Radio, () => Strings.PositionCursor);
-        _positionFixed = AddButton(ButtonKind.Radio, () => Strings.PositionFixed);
-        _x = AddField(AutoClickerField.X, () => "X", saved.X, () => "X", digitsOnly: false);
-        _y = AddField(AutoClickerField.Y, () => "Y", saved.Y, () => "Y", digitsOnly: false);
+        _positionCursor = AddButton(ButtonKind.Radio, () => Strings.PositionCursor, () => Strings.Position);
+        _positionFixed = AddButton(ButtonKind.Radio, () => Strings.PositionFixed, () => Strings.Position);
+        _x = AddField(AutoClickerField.X, () => "X", saved.X, suffix: null, digitsOnly: false, prefix: "X");
+        _y = AddField(AutoClickerField.Y, () => "Y", saved.Y, suffix: null, digitsOnly: false, prefix: "Y");
         _positionJitter = AddField(AutoClickerField.PositionJitter, () => Strings.PositionJitterField, saved.PositionJitter, () => Strings.SuffixPlusMinusPx, digitsOnly: true);
         _pick = AddButton(ButtonKind.Outline, () => Strings.Pick);
 
@@ -381,17 +386,20 @@ internal sealed unsafe partial class MainWindow : Window
     }
 
     /// <param name="label">Read now, and again when the language changes.</param>
-    private OwnerButton AddButton(ButtonKind kind, Func<string> label)
+    /// <param name="group">The heading or label painted above the control, which screen readers hear before
+    /// <paramref name="label"/>: "Tombol mouse: Kiri".</param>
+    private OwnerButton AddButton(ButtonKind kind, Func<string> label, Func<string>? group = null)
     {
         int id = 100 + _buttons.Count + _fields.Count;
         string text = label();
-        HWND hwnd = CreateChild("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
-        var button = new OwnerButton(hwnd, id, kind, text) { Page = _creatingPage, Label = label };
+        Func<string>? name = group is null ? null : () => group() + ": " + label();
+        HWND hwnd = CreateChild("BUTTON", name?.Invoke() ?? text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW, Handle, id);
+        var button = new OwnerButton(hwnd, id, kind, text) { Page = _creatingPage, Label = label, AccessibleName = name };
         _buttons.Add(button);
         return button;
     }
 
-    private TextField AddField(Enum field, Func<string> name, string text, Func<string>? suffix, bool digitsOnly)
+    private TextField AddField(Enum field, Func<string> name, string text, Func<string>? suffix, bool digitsOnly, string? prefix = null)
     {
         int id = 100 + _buttons.Count + _fields.Count;
         var style = WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.ES_AUTOHSCROLL;
@@ -400,9 +408,11 @@ internal sealed unsafe partial class MainWindow : Window
             style |= (WINDOW_STYLE)Native.ES_NUMBER;
         }
 
+        HWND nameLabel = CreateChild("STATIC", string.Empty, default, Handle, StaticId);
         HWND hwnd = CreateChild("EDIT", text, style, Handle, id);
         PInvoke.SendMessage(hwnd, Native.EM_SETLIMITTEXT, 9, 0);
-        var textField = new TextField(hwnd, id, field, name, suffix) { Page = _creatingPage };
+        var textField = new TextField(hwnd, id, field, name, suffix) { Page = _creatingPage, NameLabel = nameLabel, Prefix = prefix };
+        textField.Relabel();
         _fields.Add(textField);
         return textField;
     }
@@ -470,14 +480,14 @@ internal sealed unsafe partial class MainWindow : Window
             _mouseButton = Choose(_buttonSelect,
                 [(MouseButton.Left, Strings.ButtonLeft), (MouseButton.Right, Strings.ButtonRight), (MouseButton.Middle, Strings.ButtonMiddle)],
                 _mouseButton);
-            SetButtonText(_buttonSelect, ButtonName(_mouseButton));
+            _buttonSelect.Relabel();
         }
         else if (button == _clickTypeSelect)
         {
             _clickType = Choose(_clickTypeSelect,
                 [(ClickType.Single, Strings.ClickSingle), (ClickType.Double, Strings.ClickDouble)],
                 _clickType);
-            SetButtonText(_clickTypeSelect, ClickTypeName(_clickType));
+            _clickTypeSelect.Relabel();
         }
         else if (button == _repeatUntilStopped || button == _repeatCountMode)
         {
@@ -515,7 +525,7 @@ internal sealed unsafe partial class MainWindow : Window
             case Native.EN_CHANGE:
                 if (field.HasError)
                 {
-                    field.HasError = false;
+                    field.SetError(null);
                     InvalidateField(field);
                 }
 
@@ -597,7 +607,17 @@ internal sealed unsafe partial class MainWindow : Window
         AutoClickerFormResult result = ReadForm().Parse();
         foreach (TextField field in _fields)
         {
-            field.HasError = result.Errors.Any(e => field.Field.Equals(e.Field));
+            Func<string>? text = null;
+            foreach (FieldError error in result.Errors)
+            {
+                if (field.Field.Equals(error.Field))
+                {
+                    text = () => ErrorText(error);
+                    break;
+                }
+            }
+
+            field.SetError(text);
         }
 
         if (result.Settings is not { } settings)
@@ -806,10 +826,6 @@ internal sealed unsafe partial class MainWindow : Window
         _repeatCountMode.Checked = _repeatMode == RepeatMode.Count;
         _positionCursor.Checked = _positionMode == PositionMode.Cursor;
         _positionFixed.Checked = _positionMode == PositionMode.Fixed;
-        foreach (OwnerButton button in new[] { _repeatUntilStopped, _repeatCountMode, _positionCursor, _positionFixed })
-        {
-            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
-        }
     }
 
     private T Choose<T>(OwnerButton anchor, (T Value, string Text)[] options, T current)
@@ -1026,6 +1042,11 @@ internal sealed unsafe partial class MainWindow : Window
         foreach (OwnerButton button in _buttons)
         {
             button.Relabel();
+        }
+
+        foreach (TextField field in _fields)
+        {
+            field.Relabel();
         }
 
         UpdateMacroWarning();

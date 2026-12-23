@@ -4,11 +4,21 @@ using Precisio.Core.Input;
 
 namespace Precisio.Core.Macros.Editing;
 
-/// <summary>The "Aksi" choice of the click panel: a click, or a button going down or up on its own.</summary>
+/// <summary>The "Aksi" choice of the click panel: a click, a timed hold, or a button going down or up on its own.</summary>
 public enum ClickAction
 {
     Single,
     Double,
+    Hold,
+    Down,
+    Up,
+}
+
+/// <summary>The "Aksi" choice of the key panel: a press, a timed hold, or the keys going down or up on their own.</summary>
+public enum KeyStepAction
+{
+    Press,
+    Hold,
     Down,
     Up,
 }
@@ -78,7 +88,7 @@ public sealed record StepForm
 
     public KeyChord Keys { get; init; } = KeyChord.Of(Input.Keys.Shift);
 
-    public KeyAction KeyAction { get; init; } = KeyAction.Press;
+    public KeyStepAction KeyAction { get; init; } = KeyStepAction.Press;
 
     public HoldTargetKind Hold { get; init; } = HoldTargetKind.Keys;
 
@@ -87,6 +97,29 @@ public sealed record StepForm
     public RepeatMode Repeat { get; init; } = RepeatMode.Count;
 
     public string RepeatCount { get; init; } = "5";
+
+    /// <summary>Whether the step takes the time in <see cref="Duration"/>: a Wait, or a key or button held for a while.</summary>
+    public bool HasDuration => Kind switch
+    {
+        StepKind.Wait => true,
+        StepKind.Key => KeyAction == KeyStepAction.Hold,
+        StepKind.Click => ClickAction == ClickAction.Hold,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The key actions to choose from, in the order of the enum. Down and Up are what a recording is made of: they are
+    /// only offered while the step is one of them, because by hand a timed hold or a "Tahan sambil" block does the
+    /// same and cannot be left without its release.
+    /// </summary>
+    public IReadOnlyList<KeyStepAction> OfferedKeyActions => KeyAction is KeyStepAction.Down or KeyStepAction.Up
+        ? [KeyStepAction.Press, KeyStepAction.Hold, KeyStepAction.Down, KeyStepAction.Up]
+        : [KeyStepAction.Press, KeyStepAction.Hold];
+
+    /// <summary>The mouse actions to choose from; see <see cref="OfferedKeyActions"/>.</summary>
+    public IReadOnlyList<ClickAction> OfferedClickActions => ClickAction is ClickAction.Down or ClickAction.Up
+        ? [ClickAction.Single, ClickAction.Double, ClickAction.Hold, ClickAction.Down, ClickAction.Up]
+        : [ClickAction.Single, ClickAction.Double, ClickAction.Hold];
 
     public static StepForm From(MacroStep step, char decimalSeparator)
     {
@@ -110,8 +143,21 @@ public sealed record StepForm
                 Ticks = Whole(scroll.Ticks),
             },
             MoveStep move => form with { Position = PositionMode.Fixed, X = Whole(move.To.X), Y = Whole(move.To.Y) },
-            KeyStep key => form with { Keys = key.Keys, KeyAction = key.Action },
-            HoldForStep holdFor => form.WithTarget(holdFor.Target).WithDuration(holdFor.DurationUs),
+            KeyStep key => form with
+            {
+                Keys = key.Keys,
+                KeyAction = key.Action switch
+                {
+                    Macros.KeyAction.Down => KeyStepAction.Down,
+                    Macros.KeyAction.Up => KeyStepAction.Up,
+                    _ => KeyStepAction.Press,
+                },
+            },
+            HoldForStep holdFor => form.WithTarget(holdFor.Target).WithDuration(holdFor.DurationUs) with
+            {
+                KeyAction = KeyStepAction.Hold,
+                ClickAction = ClickAction.Hold,
+            },
             TypeTextStep type => form with { Text = type.Text },
             RepeatStep repeat => form with
             {
@@ -138,8 +184,7 @@ public sealed record StepForm
             StepKind.Click => ReadClick(errors),
             StepKind.Scroll => ReadScroll(errors),
             StepKind.Move => ReadPoint(errors) is { } to ? new MoveStep(to) : null,
-            StepKind.Key => new KeyStep(Keys, KeyAction),
-            StepKind.HoldFor => ReadHoldFor(errors),
+            StepKind.Key => ReadKey(errors),
             StepKind.TypeText => ReadText(errors) is { } text ? new TypeTextStep(text) : null,
             StepKind.Repeat => ReadRepeat(((BlockStep)current).Steps, errors),
             StepKind.HoldWhile => ReadTarget(errors) is { } target ? new HoldWhileStep(target, ((BlockStep)current).Steps) : null,
@@ -157,7 +202,7 @@ public sealed record StepForm
         Y = Y.Length == 0 ? Whole(cursor.Y) : Y,
     };
 
-    /// <summary>Switches what a hold holds: the left button at the cursor, or Shift, like a new step.</summary>
+    /// <summary>Switches what a "Tahan sambil" block holds: the left button at the cursor, or Shift, like a new step.</summary>
     public StepForm WithHold(HoldTargetKind hold)
     {
         if (hold == Hold)
@@ -210,7 +255,9 @@ public sealed record StepForm
 
     private MacroStep? ReadClick(List<StepFieldError> errors)
     {
-        if (!ReadPosition(errors, out var at))
+        bool positioned = ReadPosition(errors, out var at);
+        long? duration = HasDuration ? ReadDuration(HoldForStep.MinimumDurationUs, errors) : 0;
+        if (!positioned || duration is not { } held)
         {
             return null;
         }
@@ -219,6 +266,7 @@ public sealed record StepForm
         {
             ClickAction.Single => new ClickStep(Button, 1, at),
             ClickAction.Double => new ClickStep(Button, 2, at),
+            ClickAction.Hold => new HoldForStep(new HeldMouseButton(Button, at), held),
             ClickAction.Down => new MouseButtonStep(Button, ButtonAction.Down, at),
             ClickAction.Up => new MouseButtonStep(Button, ButtonAction.Up, at),
             _ => throw new InvalidOperationException($"Unknown click action {ClickAction}."),
@@ -232,12 +280,16 @@ public sealed record StepForm
         return ticks is { } t && positioned ? new ScrollStep(Direction, t, at) : null;
     }
 
-    private MacroStep? ReadHoldFor(List<StepFieldError> errors)
+    private MacroStep? ReadKey(List<StepFieldError> errors) => KeyAction switch
     {
-        var target = ReadTarget(errors);
-        var duration = ReadDuration(HoldForStep.MinimumDurationUs, errors);
-        return target is not null && duration is { } d ? new HoldForStep(target, d) : null;
-    }
+        KeyStepAction.Press => new KeyStep(Keys, Macros.KeyAction.Press),
+        KeyStepAction.Hold => ReadDuration(HoldForStep.MinimumDurationUs, errors) is { } duration
+            ? new HoldForStep(new HeldKeys(Keys), duration)
+            : null,
+        KeyStepAction.Down => new KeyStep(Keys, Macros.KeyAction.Down),
+        KeyStepAction.Up => new KeyStep(Keys, Macros.KeyAction.Up),
+        _ => throw new InvalidOperationException($"Unknown key action {KeyAction}."),
+    };
 
     private HoldTarget? ReadTarget(List<StepFieldError> errors)
     {

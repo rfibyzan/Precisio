@@ -1,5 +1,6 @@
 using Precisio.App.Resources;
 using Precisio.App.Ui;
+using Precisio.Core.Macros;
 using Precisio.Core.Macros.Editing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -188,20 +189,26 @@ internal sealed unsafe partial class EditorWindow
         else
         {
             canvas.Label(Format(Strings.EditorStepNumber, StepText.Group(row.Number)), _eyebrow, _fonts.TinyStrong, p.MutedForeground);
-            canvas.Label(InspectorTitle(row), _title, _fonts.Title, p.Foreground);
+            PaintInspectorTitle(ref canvas, row);
         }
 
         PaintPanel(ref canvas);
     }
 
-    private static string InspectorTitle(StepRow row)
+    /// <summary>The step's type, or for a block's closing row what it does, with its keys as keycaps like in the list.</summary>
+    private void PaintInspectorTitle(ref Canvas canvas, StepRow row)
     {
-        if (!row.IsBlockEnd)
+        Palette p = _palette;
+        if (row.IsBlockEnd && StepText.Uses(row) is HeldKeys held)
         {
-            return StepText.KindName(StepDefaults.KindOf(row.Step));
+            Keycaps.PaintTitle(ref canvas, held.Keys.Keys, StepText.Capitalize(StepText.CardText(row).Action), _title, S(22), _fonts.SmallStrong,
+                _fonts.Title, p.Muted, p.Foreground, p, _dpi);
+            return;
         }
 
-        string end = StepText.Title(row);
-        return end.Length == 0 ? end : char.ToUpperInvariant(end[0]) + end[1..];
+        string title = row.IsBlockEnd
+            ? StepText.Capitalize(StepText.Title(row))
+            : StepText.KindName(StepDefaults.KindOf(row.Step));
+        canvas.Label(title, _title, _fonts.Title, p.Foreground);
     }
 }

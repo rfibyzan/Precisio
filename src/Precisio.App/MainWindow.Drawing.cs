@@ -353,15 +353,12 @@ internal sealed unsafe partial class MainWindow
         RECT emergency = Rect(row.right, row.top, 0, row.bottom - row.top);
         if (stopKey is not null)
         {
-            string key = stopKey.ToString();
             string stopLabel = recording ? Strings.StopRecordingHint : Strings.EmergencyStop;
-            int keyWidth = canvas.MeasureWidth(key, _fonts.Tiny) + S(12);
-            RECT keyRect = Rect(row.right - keyWidth, row.top + S(2), keyWidth, S(20));
-            canvas.FillRounded(keyRect, S(4), p.Muted);
-            canvas.StrokeRounded(keyRect, S(4), Math.Max(1, S(1)), p.Border);
-            canvas.Label(key, keyRect, _fonts.Tiny, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER);
+            int keysLeft = row.right - Keycaps.Measure(ref canvas, stopKey.Keys, S(20), _fonts.Tiny, _dpi);
+            Keycaps.Paint(ref canvas, stopKey.Keys, keysLeft, (row.top + row.bottom) / 2, row.right, S(20), _fonts.Tiny,
+                p.Muted, p, _dpi);
             int emergencyWidth = canvas.MeasureWidth(stopLabel, _fonts.Small);
-            emergency = Rect(keyRect.left - S(8) - emergencyWidth, row.top, emergencyWidth, row.bottom - row.top);
+            emergency = Rect(keysLeft - S(8) - emergencyWidth, row.top, emergencyWidth, row.bottom - row.top);
             canvas.Label(stopLabel, emergency, _fonts.Small, p.MutedForeground);
         }
 

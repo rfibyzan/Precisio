@@ -1,5 +1,6 @@
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Precisio.App.Ui;
 
@@ -33,27 +34,64 @@ internal enum ButtonKind
 }
 
 /// <summary>A native BUTTON with <c>BS_OWNERDRAW</c>: Windows handles focus, keys and accessibility; we paint it.</summary>
-internal sealed unsafe class OwnerButton(HWND hwnd, int id, ButtonKind kind, string text)
+internal sealed unsafe class OwnerButton
 {
-    public HWND Hwnd { get; } = hwnd;
+    private bool _checked;
 
-    public int Id { get; } = id;
+    public OwnerButton(HWND hwnd, int id, ButtonKind kind, string text)
+    {
+        Hwnd = hwnd;
+        Id = id;
+        Kind = kind;
+        Text = text;
+        ButtonAccessibility.Attach(hwnd, kind);
+        Motion = new ButtonMotion(this);
+    }
 
-    public ButtonKind Kind { get; } = kind;
+    public HWND Hwnd { get; }
 
-    public string Text { get; set; } = text;
+    public int Id { get; }
+
+    public ButtonKind Kind { get; }
+
+    /// <summary>The hover colour and the check mark on their way.</summary>
+    public ButtonMotion Motion { get; }
+
+    /// <summary>The track a segment is in; set by <see cref="SegmentGroup"/>.</summary>
+    public SegmentGroup? Group { get; set; }
+
+    public string Text { get; set; }
 
     /// <summary>Where <see cref="Text"/> comes from, read again by <see cref="Relabel"/> when the language changes.</summary>
     public Func<string>? Label { get; init; }
 
-    /// <summary>The name screen readers hear, when it is not <see cref="Text"/> (a segment named with its group).</summary>
+    /// <summary>
+    /// The name screen readers hear, when it is not <see cref="Text"/>: a radio or a segment named with its group, a
+    /// select named with its label.
+    /// </summary>
     public Func<string>? AccessibleName { get; init; }
 
     /// <summary>Keyboard shortcut shown after the label, such as "F6".</summary>
     public string? Hint { get; set; }
 
-    /// <summary>Selected tab, chosen radio or ticked checkbox.</summary>
-    public bool Checked { get; set; }
+    /// <summary>Selected tab, chosen radio or ticked checkbox. Setting it repaints the button and tells screen readers.</summary>
+    public bool Checked
+    {
+        get => _checked;
+        set
+        {
+            if (value != _checked)
+            {
+                _checked = value;
+                ButtonAccessibility.SetChecked(Hwnd, value);
+                Motion.SetChecked(value);
+                if (value)
+                {
+                    Group?.Choose(this);
+                }
+            }
+        }
+    }
 
     /// <summary>The tab this control belongs to, or <c>null</c> for one shown on every tab.</summary>
     public Page? Page { get; init; }
@@ -80,6 +118,8 @@ internal sealed unsafe class OwnerButton(HWND hwnd, int id, ButtonKind kind, str
 /// <summary>A native EDIT inside a frame the main window paints, with an optional unit after the value.</summary>
 internal sealed unsafe class TextField(HWND edit, int id, Enum field, Func<string> name, Func<string>? suffix)
 {
+    private Func<string>? _error;
+
     public HWND Edit { get; } = edit;
 
     public int Id { get; } = id;
@@ -98,22 +138,44 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, Func<strin
     /// <summary>Text painted inside the frame before the value, such as "X".</summary>
     public string? Prefix { get; init; }
 
-    /// <summary>The hidden STATIC screen readers take the field's name from, if it has one.</summary>
-    public HWND NameLabel { get; init; }
+    /// <summary>
+    /// The STATIC created right before the EDIT, never seen, where screen readers take the field's name from.
+    /// </summary>
+    public required HWND NameLabel { get; init; }
 
-    /// <summary>Writes the name into <see cref="NameLabel"/> again, after the language changed.</summary>
+    /// <summary>
+    /// Writes <see cref="NameLabel"/>: the name, the unit painted after the value, and what is wrong with the value.
+    /// Call it once the field exists, and again after the language changed.
+    /// </summary>
     public void Relabel()
     {
-        if (!NameLabel.IsNull)
+        string text = Suffix is { } unit && unit != Name ? Name + ", " + unit : Name;
+        if (_error is not null)
         {
-            PInvoke.SetWindowText(NameLabel, Name);
+            text += ". " + _error();
         }
+
+        PInvoke.SetWindowText(NameLabel, text);
+        PInvoke.NotifyWinEvent(PInvoke.EVENT_OBJECT_NAMECHANGE, Edit, (int)OBJECT_IDENTIFIER.OBJID_CLIENT, 0);
     }
 
     /// <summary>The painted frame, in the main window's client coordinates.</summary>
     public RECT Frame { get; set; }
 
-    public bool HasError { get; set; }
+    public bool HasError => _error is not null;
+
+    /// <summary>
+    /// What is wrong with the value, or <c>null</c>. It shows as a red frame here and as text elsewhere in the window,
+    /// so screen readers hear it with the field's name.
+    /// </summary>
+    public void SetError(Func<string>? error)
+    {
+        if (error is not null || _error is not null)
+        {
+            _error = error;
+            Relabel();
+        }
+    }
 
     public string Text
     {

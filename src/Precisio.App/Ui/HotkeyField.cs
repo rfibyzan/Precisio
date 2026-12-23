@@ -291,13 +291,10 @@ internal sealed unsafe class HotkeyField : Window
     {
         Palette p = _palette;
         bool focused = PInvoke.GetFocus() == Handle;
-        bool thick = focused || Tone != FieldTone.Normal;
-        Rgb border = Tone switch
-        {
-            FieldTone.Error => p.DestructiveText,
-            FieldTone.Warning => p.Warning,
-            _ => focused ? p.Ring : p.ControlBorder,
-        };
+        bool toned = Tone != FieldTone.Normal;
+        bool thick = focused || toned;
+        Rgb tone = Tone == FieldTone.Error ? p.DestructiveText : p.Warning;
+        Rgb border = focused ? p.Ring : toned ? tone : p.ControlBorder;
 
         canvas.Fill(client, p.Background);
         float half = thick ? S(1) : Math.Max(1, S(1)) / 2f;
@@ -307,6 +304,12 @@ internal sealed unsafe class HotkeyField : Window
         frame.right -= (int)Math.Ceiling(half);
         frame.bottom -= (int)Math.Ceiling(half);
         canvas.StrokeRounded(frame, S(6), thick ? S(2) : Math.Max(1, S(1)), border);
+        if (focused && toned)
+        {
+            // The clash or warning keeps its colour inside the focus ring, so neither hides the other.
+            RECT inner = new() { left = frame.left + S(2), top = frame.top + S(2), right = frame.right - S(2), bottom = frame.bottom - S(2) };
+            canvas.StrokeRounded(inner, S(4), S(2), tone);
+        }
 
         RECT text = client;
         text.left += S(11);
@@ -323,24 +326,8 @@ internal sealed unsafe class HotkeyField : Window
             return;
         }
 
-        // Keys as small keycaps, like the hints on the buttons.
-        int x = text.left;
-        int chipHeight = S(20);
-        int top = (client.top + client.bottom - chipHeight) / 2;
-        foreach (Key key in _chord.Keys)
-        {
-            int chipWidth = canvas.MeasureWidth(key.Name, _fonts.Tiny) + S(14);
-            if (x + chipWidth > text.right)
-            {
-                break;
-            }
-
-            var chip = new RECT { left = x, top = top, right = x + chipWidth, bottom = top + chipHeight };
-            canvas.FillRounded(chip, S(4), p.Muted);
-            canvas.StrokeRounded(chip, S(4), Math.Max(1, S(1)), p.Border);
-            canvas.Label(key.Name, chip, _fonts.Tiny, p.Foreground, DRAW_TEXT_FORMAT.DT_CENTER);
-            x = chip.right + S(4);
-        }
+        Keycaps.Paint(ref canvas, _chord.Keys, text.left, (client.top + client.bottom) / 2, text.right, S(20), _fonts.Tiny,
+            p.Muted, p, _dpi);
 
         if (ShowsClear)
         {

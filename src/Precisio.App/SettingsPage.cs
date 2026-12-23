@@ -135,16 +135,17 @@ internal sealed unsafe class SettingsPage : Window
 
         _themeButtons =
         [
-            AddButton(ButtonKind.Segment, Strings.ThemeSystem, WINDOW_STYLE.WS_GROUP),
-            AddButton(ButtonKind.Segment, Strings.ThemeLight, 0),
-            AddButton(ButtonKind.Segment, Strings.ThemeDark, 0),
+            AddButton(ButtonKind.Segment, Strings.ThemeSystem, WINDOW_STYLE.WS_GROUP, Strings.SettingsTheme),
+            AddButton(ButtonKind.Segment, Strings.ThemeLight, 0, Strings.SettingsTheme),
+            AddButton(ButtonKind.Segment, Strings.ThemeDark, 0, Strings.SettingsTheme),
         ];
         _languageSelect = AddButton(ButtonKind.Select, string.Empty, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
+        _ = new SegmentGroup(_themeButtons);
         _alwaysOnTop = AddButton(ButtonKind.Checkbox, Strings.AlwaysOnTop, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _alwaysOnTop.Checked = _initialAlwaysOnTop;
         _minimizeToTray = AddButton(ButtonKind.Checkbox, Strings.MinimizeToTray, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _minimizeToTray.Checked = _initialMinimizeToTray;
-        _restore = AddButton(ButtonKind.Ghost, Strings.SettingsRestoreDefaults, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
+        _restore = AddButton(ButtonKind.Outline, Strings.SettingsRestoreDefaults, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _cancel = AddButton(ButtonKind.Outline, Strings.Cancel, WINDOW_STYLE.WS_TABSTOP);
         _save = AddButton(ButtonKind.Primary, Strings.SettingsSave, WINDOW_STYLE.WS_TABSTOP);
         SyncTheme();
@@ -216,7 +217,8 @@ internal sealed unsafe class SettingsPage : Window
     /// The theme buttons notify when they get the focus (<c>BS_NOTIFY</c>), so the arrow keys choose as they move,
     /// as in a radio group; only the chosen one is a Tab stop.
     /// </summary>
-    private OwnerButton AddButton(ButtonKind kind, string text, WINDOW_STYLE extra)
+    /// <param name="group">The label painted above the control, which screen readers hear before the text.</param>
+    private OwnerButton AddButton(ButtonKind kind, string text, WINDOW_STYLE extra, string? group = null)
     {
         int id = 100 + _buttons.Count;
         var style = (WINDOW_STYLE)Native.BS_OWNERDRAW | extra;
@@ -225,7 +227,7 @@ internal sealed unsafe class SettingsPage : Window
             style |= (WINDOW_STYLE)Native.BS_NOTIFY;
         }
 
-        HWND hwnd = CreateChild("BUTTON", text, style, Handle, id);
+        HWND hwnd = CreateChild("BUTTON", group is null ? text : group + ": " + text, style, Handle, id);
         var button = new OwnerButton(hwnd, id, kind, text);
         _buttons.Add(button);
         return button;
@@ -255,6 +257,9 @@ internal sealed unsafe class SettingsPage : Window
                 }
 
                 return (LRESULT)1;
+
+            case PInvoke.WM_CTLCOLORBTN:
+                return ButtonPainter.EraseColor((HDC)(nint)wParam.Value, _buttons.Find(b => b.Hwnd == (HWND)lParam.Value)?.Kind, _palette);
 
             case PInvoke.WM_COMMAND:
                 int id = (int)(wParam.Value & 0xFFFF);
@@ -354,7 +359,6 @@ internal sealed unsafe class SettingsPage : Window
         else if (button == _alwaysOnTop || button == _minimizeToTray)
         {
             button.Checked = !button.Checked;
-            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
         }
         else if (button == _restore)
         {
@@ -423,7 +427,6 @@ internal sealed unsafe class SettingsPage : Window
             nint style = PInvoke.GetWindowLongPtr(button.Hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE);
             style = chosen ? style | (nint)WINDOW_STYLE.WS_TABSTOP : style & ~(nint)WINDOW_STYLE.WS_TABSTOP;
             PInvoke.SetWindowLongPtr(button.Hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE, style);
-            PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
         }
     }
 

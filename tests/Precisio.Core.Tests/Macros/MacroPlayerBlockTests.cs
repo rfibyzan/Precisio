@@ -71,6 +71,70 @@ public class MacroPlayerBlockTests : MacroPlayerTestBase
     }
 
     [Fact]
+    public async Task Inputs_left_down_are_released_at_the_end_of_every_pass()
+    {
+        await Play(Macro(Press(Keys.F), Down(Keys.Shift), Wait(3000)), repeat: new PlaybackRepeat.Times(2));
+
+        Log.Should().Equal(
+            (Start, "PressKeys F"),
+            (Start, "KeysDown Shift"),
+            (Start + Ms(3000), "KeysUp Shift"),
+            (Start + Ms(3000), "PressKeys F"),
+            (Start + Ms(3000), "KeysDown Shift"),
+            (Start + Ms(6000), "KeysUp Shift"));
+    }
+
+    [Fact]
+    public async Task A_key_left_down_stays_down_for_the_steps_after_it()
+    {
+        await Play(Macro(Down(Keys.Shift), Wait(3000), Press(Keys.F), Wait(2000)));
+
+        Log.Should().Equal(
+            (Start, "KeysDown Shift"),
+            (Start + Ms(3000), "PressKeys F"),
+            (Start + Ms(5000), "KeysUp Shift"));
+    }
+
+    [Fact]
+    public async Task A_key_left_down_in_a_repeat_block_stays_down_until_the_pass_ends()
+    {
+        await Play(Macro(Repeat(2, Down(Keys.W), Wait(1000)), Press(Keys.F)));
+
+        Log.Should().Equal(
+            (Start, "KeysDown W"),
+            (Start + Ms(1000), "KeysDown W"),
+            (Start + Ms(2000), "PressKeys F"),
+            (Start + Ms(2000), "KeysUp W"));
+    }
+
+    [Fact]
+    public async Task A_key_left_down_with_nothing_after_it_is_released_at_once()
+    {
+        await Play(Macro(Down(Keys.W)));
+
+        Log.Should().Equal((Start, "KeysDown W"), (Start, "KeysUp W"));
+    }
+
+    [Fact]
+    public async Task Releasing_a_key_that_is_not_down_only_sends_the_release()
+    {
+        await Play(Macro(Up(Keys.W), Press(Keys.F)));
+
+        Calls.Should().Equal("KeysUp W", "PressKeys F");
+    }
+
+    [Fact]
+    public async Task A_failing_release_between_passes_stops_playback()
+    {
+        _input.Failures[2] = new InvalidOperationException("release");
+
+        await FluentActions.Awaiting(() => Play(Macro(Down(Keys.Shift)), repeat: new PlaybackRepeat.Times(2)))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("release");
+
+        Calls.Should().Equal("KeysDown Shift", "KeysUp Shift");
+    }
+
+    [Fact]
     public async Task Pressing_a_held_key_down_again_releases_it_once()
     {
         await Play(Macro(Down(Keys.Shift), Down(Keys.Shift)));
@@ -96,6 +160,17 @@ public class MacroPlayerBlockTests : MacroPlayerTestBase
 
         done.Should().Be(0);
         Calls.Should().Equal("KeysDown Shift", "MouseDown Left -", "MouseUp Left -", "KeysUp Shift");
+    }
+
+    [Fact]
+    public async Task Cancelling_inside_a_timed_hold_releases_it()
+    {
+        using var cts = new CancellationTokenSource();
+        _input.AfterCall = _ => cts.Cancel();
+
+        await Play(Macro(HoldFor(KeyChord.Of(Keys.W), 10_000), Press(Keys.F)), ct: cts.Token);
+
+        Calls.Should().Equal("KeysDown W", "KeysUp W");
     }
 
     [Fact]

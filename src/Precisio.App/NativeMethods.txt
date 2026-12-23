@@ -89,6 +89,8 @@ GdipClosePathFigure
 GdipCreateSolidFill
 GdipDeleteBrush
 GdipFillPath
+GdipSetClipRectI
+GdipResetClip
 GdipFillEllipse
 GdipCreatePen1
 GdipDeletePen
@@ -118,6 +120,8 @@ SetScrollInfo
 GetScrollInfo
 SCROLLINFO
 SetWindowTheme
+GetWindowDC
+ReleaseDC
 MessageBeep
 MINMAXINFO
 SetCapture
@@ -181,3 +185,23 @@ GetUserPreferredUILanguages
 
 // Popup menu
 MEASUREITEMSTRUCT
+
+// Accessibility of owner-drawn controls
+CoCreateInstance
+CAccPropServices
+IAccPropServices
+PROPID_ACC_ROLE
+NotifyWinEvent
+EVENT_OBJECT_STATECHANGE
+EVENT_OBJECT_NAMECHANGE
+OBJECT_IDENTIFIER
+ROLE_SYSTEM_CHECKBUTTON
+ROLE_SYSTEM_RADIOBUTTON
+VARIANT
+
+// Motion
+SystemParametersInfo
+WM_ENABLE
+
+// Unsaved changes
+TaskDialogIndirect

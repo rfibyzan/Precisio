@@ -15,8 +15,7 @@ internal sealed unsafe partial class EditorWindow
     /// <summary>The Tambah menu, in order; <c>null</c> is a separator.</summary>
     private static readonly StepKind?[] s_addMenu =
     [
-        StepKind.Click, StepKind.Scroll, StepKind.Move, StepKind.Key, StepKind.TypeText, null,
-        StepKind.Wait, StepKind.HoldFor, null,
+        StepKind.Click, StepKind.Scroll, StepKind.Move, StepKind.Key, StepKind.TypeText, StepKind.Wait, null,
         StepKind.Repeat, StepKind.HoldWhile,
     ];
 
@@ -83,9 +82,7 @@ internal sealed unsafe partial class EditorWindow
         else
         {
             string body = string.Format(CultureInfo.CurrentCulture, Strings.UnsavedBody, document.FileName ?? Strings.MacroUntitled);
-            MESSAGEBOX_RESULT answer = _host.Modal(() => PInvoke.MessageBox(Handle, body, Strings.UnsavedTitle,
-                MESSAGEBOX_STYLE.MB_YESNOCANCEL | MESSAGEBOX_STYLE.MB_ICONWARNING));
-            switch (answer)
+            switch (_host.Modal(() => UnsavedDialog.Show(Handle, body)))
             {
                 case MESSAGEBOX_RESULT.IDYES when !_host.Save(Handle):
                     return false;
@@ -263,7 +260,7 @@ internal sealed unsafe partial class EditorWindow
         Layout();
     }
 
-    /// <summary>Bungkus: asks for Ulangi or Tahan sambil under the active row, then wraps the selection in it.</summary>
+    /// <summary>Kelompokkan: asks for Ulangi or Tahan sambil under the active row, then wraps the selection in it.</summary>
     private void Wrap()
     {
         if (_editor.Selected < 0)

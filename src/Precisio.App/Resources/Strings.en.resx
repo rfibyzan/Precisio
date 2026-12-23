@@ -118,6 +118,7 @@
   <data name="SaveFailedTitle" xml:space="preserve"><value>Macro can't be saved</value></data>
   <data name="UnsavedTitle" xml:space="preserve"><value>Save changes?</value></data>
   <data name="UnsavedBody" xml:space="preserve"><value>Changes to {0} haven't been saved.</value></data>
+  <data name="UnsavedDiscard" xml:space="preserve"><value>Don't save</value></data>
   <data name="MacroFileFilter" xml:space="preserve"><value>Precisio macro (*.precisio)</value></data>
   <data name="MacroEdit" xml:space="preserve"><value>Edit steps…</value></data>
   <data name="EditorTitle" xml:space="preserve"><value>Macro Editor</value></data>
@@ -134,9 +135,9 @@
   <data name="EditorInspectorEmpty" xml:space="preserve"><value>The selected step appears here.</value></data>
   <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} steps selected</value></data>
   <data name="EditorSelectionEyebrow" xml:space="preserve"><value>SELECTION</value></data>
-  <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G wraps them in Repeat or Hold while.</value></data>
-  <data name="MenuWrapIn" xml:space="preserve"><value>Wrap in {0}</value></data>
-  <data name="MenuUnwrap" xml:space="preserve"><value>Unwrap</value></data>
+  <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G groups them in Repeat or Hold while.</value></data>
+  <data name="MenuWrapIn" xml:space="preserve"><value>Group in {0}</value></data>
+  <data name="MenuUnwrap" xml:space="preserve"><value>Ungroup</value></data>
   <data name="EditorTestPlay" xml:space="preserve"><value>Test play</value></data>
   <data name="MenuFold" xml:space="preserve"><value>Fold</value></data>
   <data name="MenuUnfold" xml:space="preserve"><value>Unfold</value></data>
@@ -148,7 +149,6 @@
   <data name="StepKindKey" xml:space="preserve"><value>Keyboard key</value></data>
   <data name="StepKindTypeText" xml:space="preserve"><value>Type text</value></data>
   <data name="StepKindWait" xml:space="preserve"><value>Wait</value></data>
-  <data name="StepKindHoldFor" xml:space="preserve"><value>Hold for</value></data>
   <data name="StepKindRepeat" xml:space="preserve"><value>Repeat</value></data>
   <data name="StepKindHoldWhile" xml:space="preserve"><value>Hold while</value></data>
   <data name="RowClick" xml:space="preserve"><value>{0} click</value></data>
@@ -159,8 +159,8 @@
   <data name="RowButtonX2" xml:space="preserve"><value>X2</value></data>
   <data name="RowOnce" xml:space="preserve"><value>once</value></data>
   <data name="RowTwice" xml:space="preserve"><value>twice</value></data>
-  <data name="RowButtonDown" xml:space="preserve"><value>down</value></data>
-  <data name="RowButtonUp" xml:space="preserve"><value>up</value></data>
+  <data name="RowClickOnce" xml:space="preserve"><value>Click</value></data>
+  <data name="RowClickTwice" xml:space="preserve"><value>Double click</value></data>
   <data name="RowAt" xml:space="preserve"><value>at ({0}, {1})</value></data>
   <data name="RowAtCursor" xml:space="preserve"><value>at the cursor</value></data>
   <data name="RowScroll" xml:space="preserve"><value>Scroll {0}</value></data>
@@ -169,14 +169,15 @@
   <data name="RowScrollLeft" xml:space="preserve"><value>left</value></data>
   <data name="RowScrollRight" xml:space="preserve"><value>right</value></data>
   <data name="RowTicks" xml:space="preserve"><value>{0} ticks</value></data>
+  <data name="RowTypeText" xml:space="preserve"><value>Type</value></data>
+  <data name="RowMoveOnce" xml:space="preserve"><value>Move</value></data>
+  <data name="RowMoveTimes" xml:space="preserve"><value>Move ×{0}</value></data>
   <data name="RowMoveTo" xml:space="preserve"><value>to ({0}, {1})</value></data>
-  <data name="RowKey" xml:space="preserve"><value>Key {0}</value></data>
-  <data name="RowKeyPress" xml:space="preserve"><value>press</value></data>
-  <data name="RowKeyDown" xml:space="preserve"><value>hold</value></data>
-  <data name="RowKeyUp" xml:space="preserve"><value>release</value></data>
+  <data name="RowKeyPress" xml:space="preserve"><value>Press {0}</value></data>
+  <data name="RowKeyDown" xml:space="preserve"><value>Start holding {0}</value></data>
+  <data name="RowKeyUp" xml:space="preserve"><value>Release {0}</value></data>
   <data name="RowHold" xml:space="preserve"><value>Hold {0}</value></data>
   <data name="RowHoldMouse" xml:space="preserve"><value>{0} click</value></data>
-  <data name="RowHoldFor" xml:space="preserve"><value>for {0}</value></data>
   <data name="RowRepeatTimes" xml:space="preserve"><value>Repeat {0} times</value></data>
   <data name="RowRepeatForever" xml:space="preserve"><value>Repeat forever</value></data>
   <data name="RowHoldWhile" xml:space="preserve"><value>Hold {0} while</value></data>
@@ -206,17 +207,19 @@
   <data name="InspectorWaitHelp" xml:space="preserve"><value>0 to 24 hours</value></data>
   <data name="InspectorHoldHelp" xml:space="preserve"><value>{0} is released afterwards</value></data>
   <data name="InspectorRepeatSummary" xml:space="preserve"><value>{0} steps inside · {1} per pass · {2} total</value></data>
+  <data name="InspectorRepeatForeverSummary" xml:space="preserve"><value>{0} steps inside · {1} per pass</value></data>
   <data name="InspectorText" xml:space="preserve"><value>Text</value></data>
   <data name="InspectorTextHelp" xml:space="preserve"><value>New lines are sent as Enter.</value></data>
   <data name="InspectorPosition" xml:space="preserve"><value>Position</value></data>
-  <data name="InspectorPositionCursor" xml:space="preserve"><value>Cursor position at the time</value></data>
+  <data name="InspectorPositionCursor" xml:space="preserve"><value>Cursor position</value></data>
   <data name="InspectorPositionFixed" xml:space="preserve"><value>Fixed coordinates</value></data>
   <data name="InspectorPick" xml:space="preserve"><value>Pick on screen</value></data>
   <data name="InspectorAction" xml:space="preserve"><value>Action</value></data>
-  <data name="InspectorClickDown" xml:space="preserve"><value>Hold down</value></data>
+  <data name="InspectorActionHold" xml:space="preserve"><value>Hold</value></data>
+  <data name="InspectorClickDown" xml:space="preserve"><value>Start holding</value></data>
   <data name="InspectorClickUp" xml:space="preserve"><value>Release</value></data>
   <data name="InspectorKeyPress" xml:space="preserve"><value>Press</value></data>
-  <data name="InspectorKeyDown" xml:space="preserve"><value>Hold</value></data>
+  <data name="InspectorKeyDown" xml:space="preserve"><value>Start holding</value></data>
   <data name="InspectorKeyUp" xml:space="preserve"><value>Release</value></data>
   <data name="InspectorDirection" xml:space="preserve"><value>Direction</value></data>
   <data name="InspectorScrollUp" xml:space="preserve"><value>Up</value></data>
@@ -275,4 +278,5 @@
   <data name="RowStepCountOne" xml:space="preserve"><value>{0} step</value></data>
   <data name="RecordingProgressOne" xml:space="preserve"><value>{0} step · {1}</value></data>
   <data name="InspectorRepeatSummaryOne" xml:space="preserve"><value>{0} step inside · {1} per pass · {2} total</value></data>
+  <data name="InspectorRepeatForeverSummaryOne" xml:space="preserve"><value>{0} step inside · {1} per pass</value></data>
 </root>

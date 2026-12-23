@@ -18,7 +18,6 @@ public class StepDefaultsTests
         { StepKind.Key, new KeyStep(KeyChord.Of(Keys.A), KeyAction.Press) },
         { StepKind.TypeText, new TypeTextStep("teks") },
         { StepKind.Wait, new WaitStep(1_000_000) },
-        { StepKind.HoldFor, new HoldForStep(new HeldKeys(KeyChord.Of(Keys.Shift)), 1_000_000) },
         { StepKind.Repeat, new RepeatStep(2, StepList.Empty) },
         { StepKind.HoldWhile, new HoldWhileStep(new HeldKeys(KeyChord.Of(Keys.Shift)), StepList.Empty) },
     };
@@ -41,6 +40,13 @@ public class StepDefaultsTests
     public void KindOf_counts_a_separate_button_press_as_a_click()
     {
         StepDefaults.KindOf(MouseDown(MouseButton.Right, null)).Should().Be(StepKind.Click);
+    }
+
+    [Fact]
+    public void KindOf_puts_a_timed_hold_with_the_device_it_holds()
+    {
+        StepDefaults.KindOf(HoldFor(KeyChord.Of(Keys.W), 2000)).Should().Be(StepKind.Key);
+        StepDefaults.KindOf(HoldForMouse(MouseButton.Left, null, 500)).Should().Be(StepKind.Click);
     }
 
     [Fact]

@@ -41,6 +41,13 @@ public sealed class MacroPlayer(IMacroInput input, IClock clock)
                 run.Iteration = completed + 1;
                 await run.PlayAsync(macro.Steps, new StepPath([])).ConfigureAwait(false);
                 await run.WaitForVirtualTimeAsync().ConfigureAwait(false);
+
+                // A key without its release would change what the next pass does, so every pass starts with none down.
+                if (run.ReleaseAll() is { } passError)
+                {
+                    throw passError;
+                }
+
                 completed++;
             }
         }

@@ -118,6 +118,7 @@
   <data name="SaveFailedTitle" xml:space="preserve"><value>Macro tidak bisa disimpan</value></data>
   <data name="UnsavedTitle" xml:space="preserve"><value>Simpan perubahan?</value></data>
   <data name="UnsavedBody" xml:space="preserve"><value>Perubahan pada {0} belum disimpan.</value></data>
+  <data name="UnsavedDiscard" xml:space="preserve"><value>Jangan simpan</value></data>
   <data name="MacroFileFilter" xml:space="preserve"><value>Macro Precisio (*.precisio)</value></data>
   <data name="MacroEdit" xml:space="preserve"><value>Edit langkah…</value></data>
   <data name="EditorTitle" xml:space="preserve"><value>Editor Macro</value></data>
@@ -134,9 +135,9 @@
   <data name="EditorInspectorEmpty" xml:space="preserve"><value>Langkah yang dipilih tampil di sini.</value></data>
   <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} langkah dipilih</value></data>
   <data name="EditorSelectionEyebrow" xml:space="preserve"><value>PILIHAN</value></data>
-  <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G membungkus ke Ulangi atau Tahan sambil.</value></data>
-  <data name="MenuWrapIn" xml:space="preserve"><value>Bungkus dengan {0}</value></data>
-  <data name="MenuUnwrap" xml:space="preserve"><value>Buka bungkus</value></data>
+  <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G mengelompokkan ke Ulangi atau Tahan sambil.</value></data>
+  <data name="MenuWrapIn" xml:space="preserve"><value>Kelompokkan ke {0}</value></data>
+  <data name="MenuUnwrap" xml:space="preserve"><value>Buka kelompok</value></data>
   <data name="EditorTestPlay" xml:space="preserve"><value>Uji putar</value></data>
   <data name="MenuFold" xml:space="preserve"><value>Lipat</value></data>
   <data name="MenuUnfold" xml:space="preserve"><value>Buka lipatan</value></data>
@@ -148,7 +149,6 @@
   <data name="StepKindKey" xml:space="preserve"><value>Tombol keyboard</value></data>
   <data name="StepKindTypeText" xml:space="preserve"><value>Ketik teks</value></data>
   <data name="StepKindWait" xml:space="preserve"><value>Wait</value></data>
-  <data name="StepKindHoldFor" xml:space="preserve"><value>Tahan selama</value></data>
   <data name="StepKindRepeat" xml:space="preserve"><value>Ulangi</value></data>
   <data name="StepKindHoldWhile" xml:space="preserve"><value>Tahan sambil</value></data>
   <data name="RowClick" xml:space="preserve"><value>Klik {0}</value></data>
@@ -159,8 +159,8 @@
   <data name="RowButtonX2" xml:space="preserve"><value>X2</value></data>
   <data name="RowOnce" xml:space="preserve"><value>sekali</value></data>
   <data name="RowTwice" xml:space="preserve"><value>ganda</value></data>
-  <data name="RowButtonDown" xml:space="preserve"><value>turun</value></data>
-  <data name="RowButtonUp" xml:space="preserve"><value>naik</value></data>
+  <data name="RowClickOnce" xml:space="preserve"><value>Klik</value></data>
+  <data name="RowClickTwice" xml:space="preserve"><value>Klik ganda</value></data>
   <data name="RowAt" xml:space="preserve"><value>di ({0}, {1})</value></data>
   <data name="RowAtCursor" xml:space="preserve"><value>di posisi kursor</value></data>
   <data name="RowScroll" xml:space="preserve"><value>Scroll {0}</value></data>
@@ -169,14 +169,15 @@
   <data name="RowScrollLeft" xml:space="preserve"><value>kiri</value></data>
   <data name="RowScrollRight" xml:space="preserve"><value>kanan</value></data>
   <data name="RowTicks" xml:space="preserve"><value>{0} tik</value></data>
+  <data name="RowTypeText" xml:space="preserve"><value>Ketik</value></data>
+  <data name="RowMoveOnce" xml:space="preserve"><value>Gerak</value></data>
+  <data name="RowMoveTimes" xml:space="preserve"><value>Gerak ×{0}</value></data>
   <data name="RowMoveTo" xml:space="preserve"><value>ke ({0}, {1})</value></data>
-  <data name="RowKey" xml:space="preserve"><value>Tombol {0}</value></data>
-  <data name="RowKeyPress" xml:space="preserve"><value>tekan</value></data>
-  <data name="RowKeyDown" xml:space="preserve"><value>tahan</value></data>
-  <data name="RowKeyUp" xml:space="preserve"><value>lepas</value></data>
+  <data name="RowKeyPress" xml:space="preserve"><value>Tekan {0}</value></data>
+  <data name="RowKeyDown" xml:space="preserve"><value>Mulai tahan {0}</value></data>
+  <data name="RowKeyUp" xml:space="preserve"><value>Lepas {0}</value></data>
   <data name="RowHold" xml:space="preserve"><value>Tahan {0}</value></data>
   <data name="RowHoldMouse" xml:space="preserve"><value>klik {0}</value></data>
-  <data name="RowHoldFor" xml:space="preserve"><value>selama {0}</value></data>
   <data name="RowRepeatTimes" xml:space="preserve"><value>Ulangi {0} kali</value></data>
   <data name="RowRepeatForever" xml:space="preserve"><value>Ulangi terus</value></data>
   <data name="RowHoldWhile" xml:space="preserve"><value>Tahan {0} sambil</value></data>
@@ -199,13 +200,14 @@
   <data name="InspectorHoldMouse" xml:space="preserve"><value>Tombol mouse</value></data>
   <data name="InspectorRepeat" xml:space="preserve"><value>Berapa kali</value></data>
   <data name="InspectorRepeatCount" xml:space="preserve"><value>Sejumlah</value></data>
-  <data name="InspectorRepeatForever" xml:space="preserve"><value>Terus sampai dihentikan</value></data>
+  <data name="InspectorRepeatForever" xml:space="preserve"><value>Sampai dihentikan</value></data>
   <data name="InspectorRounds" xml:space="preserve"><value>Jumlah putaran</value></data>
   <data name="InspectorRoundsHelp" xml:space="preserve"><value>1 sampai 1.000.000</value></data>
   <data name="InspectorDuration" xml:space="preserve"><value>Durasi</value></data>
   <data name="InspectorWaitHelp" xml:space="preserve"><value>0 sampai 24 jam</value></data>
   <data name="InspectorHoldHelp" xml:space="preserve"><value>Setelah itu {0} dilepas</value></data>
   <data name="InspectorRepeatSummary" xml:space="preserve"><value>Isi blok {0} langkah · satu putaran {1} · total {2}</value></data>
+  <data name="InspectorRepeatForeverSummary" xml:space="preserve"><value>Isi blok {0} langkah · satu putaran {1}</value></data>
   <data name="InspectorText" xml:space="preserve"><value>Teks</value></data>
   <data name="InspectorTextHelp" xml:space="preserve"><value>Baris baru dikirim sebagai Enter.</value></data>
   <data name="InspectorPosition" xml:space="preserve"><value>Posisi</value></data>
@@ -213,10 +215,11 @@
   <data name="InspectorPositionFixed" xml:space="preserve"><value>Koordinat tetap</value></data>
   <data name="InspectorPick" xml:space="preserve"><value>Pilih di layar</value></data>
   <data name="InspectorAction" xml:space="preserve"><value>Aksi</value></data>
-  <data name="InspectorClickDown" xml:space="preserve"><value>Tahan</value></data>
+  <data name="InspectorActionHold" xml:space="preserve"><value>Tahan</value></data>
+  <data name="InspectorClickDown" xml:space="preserve"><value>Mulai tahan</value></data>
   <data name="InspectorClickUp" xml:space="preserve"><value>Lepas</value></data>
   <data name="InspectorKeyPress" xml:space="preserve"><value>Tekan</value></data>
-  <data name="InspectorKeyDown" xml:space="preserve"><value>Tahan</value></data>
+  <data name="InspectorKeyDown" xml:space="preserve"><value>Mulai tahan</value></data>
   <data name="InspectorKeyUp" xml:space="preserve"><value>Lepas</value></data>
   <data name="InspectorDirection" xml:space="preserve"><value>Arah</value></data>
   <data name="InspectorScrollUp" xml:space="preserve"><value>Atas</value></data>
@@ -275,4 +278,5 @@
   <data name="RowStepCountOne" xml:space="preserve"><value>{0} langkah</value></data>
   <data name="RecordingProgressOne" xml:space="preserve"><value>{0} langkah · {1}</value></data>
   <data name="InspectorRepeatSummaryOne" xml:space="preserve"><value>Isi blok {0} langkah · satu putaran {1} · total {2}</value></data>
+  <data name="InspectorRepeatForeverSummaryOne" xml:space="preserve"><value>Isi blok {0} langkah · satu putaran {1}</value></data>
 </root>

@@ -26,8 +26,16 @@ internal sealed unsafe partial class MainWindow
         // Recording: the file card, then its buttons.
         AddText(Strings.Recording, Rect(left, y, width, S(20)), TextStyle.Heading);
         y += S(28);
-        _fileCard = Rect(left, y, width, S(62));
-        y += S(62) + S(12);
+        int cardHeight = S(62);
+        if (_document.Macro.Steps.Count == 0)
+        {
+            // The help on how to start takes as many lines as it needs.
+            int textWidth = width - S(12 + 36 + 12 + 12);
+            cardHeight = Math.Max(cardHeight, S(11 + 20 + 2 + 11) + measure.MeasureHeight(MacroMetaText(), _fonts.Small, textWidth));
+        }
+
+        _fileCard = Rect(left, y, width, cardHeight);
+        y += cardHeight + S(12);
         PlaceRow([_macroNew, _macroOpen, _macroSave, _macroEdit], left, right, y, fieldHeight, gap, ref measure);
         y += fieldHeight + S(20);
 
@@ -158,6 +166,13 @@ internal sealed unsafe partial class MainWindow
 
         RECT meta = title;
         meta.top = title.bottom + S(2);
+        if (_document.Macro.Steps.Count == 0)
+        {
+            meta.bottom = card.bottom;
+            canvas.Text(MacroMetaText(), meta, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_WORDBREAK);
+            return;
+        }
+
         meta.bottom = meta.top + S(18);
         canvas.Label(MacroMetaText(), meta, _fonts.Small, p.MutedForeground);
     }

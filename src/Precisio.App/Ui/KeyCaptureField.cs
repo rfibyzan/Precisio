@@ -246,21 +246,7 @@ internal sealed unsafe class KeyCaptureField : Window
             return;
         }
 
-        int x = client.left + S(12);
-        int chipHeight = S(24);
-        int top = (client.top + client.bottom - chipHeight) / 2;
-        foreach (Key key in _chord.Keys)
-        {
-            int chipWidth = canvas.MeasureWidth(key.Name, _fonts.Small) + S(16);
-            if (x + chipWidth > right)
-            {
-                break;
-            }
-
-            var chip = new RECT { left = x, top = top, right = x + chipWidth, bottom = top + chipHeight };
-            canvas.FillRounded(chip, S(4), p.Secondary);
-            canvas.Label(key.Name, chip, _fonts.Small, p.Foreground, DRAW_TEXT_FORMAT.DT_CENTER);
-            x = chip.right + S(4);
-        }
+        Keycaps.Paint(ref canvas, _chord.Keys, client.left + S(12), (client.top + client.bottom) / 2, right, S(22),
+            _fonts.SmallStrong, p.Muted, p, _dpi);
     }
 }

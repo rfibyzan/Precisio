@@ -40,10 +40,11 @@ internal static class StepText
         {
             WaitStep => Strings.StepKindWait,
             ClickStep click => Format(Strings.RowClick, Button(click.Button)),
-            MouseButtonStep button => Format(Strings.RowClick, Button(button.Button)),
+            MouseButtonStep button => Format(button.Action == ButtonAction.Down ? Strings.RowKeyDown : Strings.RowKeyUp,
+                Format(Strings.RowHoldMouse, Button(button.Button))),
             ScrollStep scroll => Format(Strings.RowScroll, Direction(scroll.Direction)),
             MoveStep => Strings.StepKindMove,
-            KeyStep key => Format(Strings.RowKey, key.Keys),
+            KeyStep key => Format(KeyFormat(key.Action), key.Keys),
             HoldForStep hold => Format(Strings.RowHold, Target(hold.Target)),
             TypeTextStep => Strings.StepKindTypeText,
             RepeatStep { Count: { } count } => Format(Plural.Pick(count, Strings.RowRepeatTimesOne, Strings.RowRepeatTimes), Group(count)),
@@ -53,37 +54,73 @@ internal static class StepText
         });
     }
 
-    /// <summary>
-    /// The title of a row that names keyboard keys, split around them so the row can draw the keys as keycaps:
-    /// "Tombol", Ctrl S, "" for "Tombol Ctrl+S". <see cref="Title"/> stays the text screen readers get.
-    /// </summary>
-    /// <returns><c>null</c> for a row without keys in its title.</returns>
-    public static (string Before, IReadOnlyList<Key> Keys, string After)? TitleKeys(StepRow row)
+    /// <summary>The keyboard keys or mouse button a row draws instead of an icon.</summary>
+    /// <returns><c>null</c> for a row that uses neither.</returns>
+    public static HoldTarget? Uses(StepRow row) => row switch
     {
-        (string Format, KeyChord Keys)? parts = row switch
+        { IsFolded: true, Run: not null } => null,
+        { Step: ClickStep click } => new HeldMouseButton(click.Button, click.At),
+        { Step: MouseButtonStep button } => new HeldMouseButton(button.Button, button.At),
+        { Step: KeyStep key } => new HeldKeys(key.Keys),
+        { Step: HoldForStep hold } => hold.Target,
+        { Step: HoldWhileStep hold } => hold.Target,
+        _ => null,
+    };
+
+    /// <summary>
+    /// What a row writes beside its keys or icon, which already show what the step uses: what it does, and the details.
+    /// Every row has the same two parts, so the list reads as two columns. How long or how much comes first in the
+    /// details, because a narrow card cuts their end. <see cref="Title"/>, <see cref="Subtitle"/>, and
+    /// <see cref="Duration(StepRow)"/> stay the sentence screen readers get.
+    /// </summary>
+    public static (string Action, string? Details) CardText(StepRow row)
+    {
+        if (row.IsBlockEnd)
         {
-            { IsBlockEnd: true, Step: HoldWhileStep { Target: HeldKeys held } } => (Strings.RowEndHold, held.Keys),
-            { IsBlockEnd: true } or { IsFolded: true, Run: not null } => null,
-            { Step: KeyStep key } => (Strings.RowKey, key.Keys),
-            { Step: HoldForStep { Target: HeldKeys held } } => (Strings.RowHold, held.Keys),
-            { Step: HoldWhileStep { Target: HeldKeys held } } => (Strings.RowHoldWhile, held.Keys),
-            _ => null,
+            return (row.Step is HoldWhileStep ? ActionOf(Strings.RowEndHold) : Strings.RowEndRepeat, null);
+        }
+
+        string? duration = Duration(row);
+        if (row is { IsFolded: true, Run: { } run })
+        {
+            return (Format(Strings.RowMoveTimes, Group(run.Moves)), Joined(duration, Steps(run.Length)));
+        }
+
+        // A block holds its button wherever its steps take the cursor, so only fixed coordinates tell something there.
+        string? at = Uses(row) is HeldMouseButton mouse && !(mouse.At is null && row.Step is BlockStep) ? Position(mouse.At) : null;
+        return row.Step switch
+        {
+            ClickStep click => (click.Count == 2 ? Strings.RowClickTwice : Strings.RowClickOnce, at),
+            MouseButtonStep button => (Capitalize(ActionOf(button.Action == ButtonAction.Down ? Strings.RowKeyDown : Strings.RowKeyUp)), at),
+            KeyStep key => (Capitalize(ActionOf(KeyFormat(key.Action))), null),
+            HoldForStep => (Capitalize(ActionOf(Strings.RowHold)), Joined(duration, at)),
+            HoldWhileStep => (Capitalize(ActionOf(Strings.RowHoldWhile)), Joined(Joined(duration, Subtitle(row)), at)),
+            ScrollStep scroll => (ActionOf(Strings.RowScroll), Joined(Ticks(scroll), Position(scroll.At))),
+            MoveStep move => (Strings.RowMoveOnce, To(move)),
+            TypeTextStep type => (Strings.RowTypeText, Quote(type.Text)),
+            RepeatStep => (Title(row), Joined(duration, Subtitle(row))),
+            _ => (Title(row), duration),
         };
-
-        if (parts is not { } found)
-        {
-            return null;
-        }
-
-        int at = found.Format.IndexOf("{0}", StringComparison.Ordinal);
-        if (at < 0)
-        {
-            return null;
-        }
-
-        string before = found.Format[..at].TrimEnd();
-        return (row.IsBlockEnd ? before : Capitalize(before), found.Keys.Keys, found.Format[(at + 3)..].TrimStart());
     }
+
+    /// <summary>A title's format without the place for what it acts on: "Tahan {0} sambil" gives "Tahan sambil".</summary>
+    private static string ActionOf(string format) =>
+        string.Join(' ', format.Replace("{0}", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static string? Joined(string? first, string? second) =>
+        first is null ? second : second is null ? first : first + " · " + second;
+
+    private static string Ticks(ScrollStep scroll) =>
+        Format(Plural.Pick(scroll.Ticks, Strings.RowTicksOne, Strings.RowTicks), Group(scroll.Ticks));
+
+    private static string To(MoveStep move) => Format(Strings.RowMoveTo, Coordinate(move.To.X), Coordinate(move.To.Y));
+
+    private static string KeyFormat(KeyAction action) => action switch
+    {
+        KeyAction.Down => Strings.RowKeyDown,
+        KeyAction.Up => Strings.RowKeyUp,
+        _ => Strings.RowKeyPress,
+    };
 
     /// <summary>
     /// Upper-cases the first letter. English puts the mouse button first ("Left click"), and the button's name is
@@ -108,18 +145,10 @@ internal static class StepText
         return row.Step switch
         {
             ClickStep click => (click.Count == 2 ? Strings.RowTwice : Strings.RowOnce) + " " + Position(click.At),
-            MouseButtonStep button => (button.Action == ButtonAction.Down ? Strings.RowButtonDown : Strings.RowButtonUp)
-                + " " + Position(button.At),
-            ScrollStep scroll => Format(Plural.Pick(scroll.Ticks, Strings.RowTicksOne, Strings.RowTicks), Group(scroll.Ticks))
-                + " " + Position(scroll.At),
-            MoveStep move => Format(Strings.RowMoveTo, Coordinate(move.To.X), Coordinate(move.To.Y)),
-            KeyStep key => key.Action switch
-            {
-                KeyAction.Down => Strings.RowKeyDown,
-                KeyAction.Up => Strings.RowKeyUp,
-                _ => Strings.RowKeyPress,
-            },
-            HoldForStep hold => Format(Strings.RowHoldFor, Duration(hold.DurationUs)),
+            MouseButtonStep button => Position(button.At),
+            HoldForStep { Target: HeldMouseButton mouse } => Position(mouse.At),
+            ScrollStep scroll => Ticks(scroll) + " " + Position(scroll.At),
+            MoveStep move => To(move),
             TypeTextStep type => Quote(type.Text),
             BlockStep block => Steps(MacroSummary.CountSteps(block.Steps)),
             _ => null,
@@ -143,6 +172,7 @@ internal static class StepText
         {
             WaitStep wait => Duration(wait.DurationUs),
             HoldForStep hold => Duration(hold.DurationUs),
+            RepeatStep { Count: null } => null, // Its title already says "terus".
             BlockStep block => MacroAnalyzer.TotalDurationUs(StepList.Of(block)) switch
             {
                 null => Strings.RowForever,
@@ -161,7 +191,6 @@ internal static class StepText
         StepKind.Key => Strings.StepKindKey,
         StepKind.TypeText => Strings.StepKindTypeText,
         StepKind.Wait => Strings.StepKindWait,
-        StepKind.HoldFor => Strings.StepKindHoldFor,
         StepKind.Repeat => Strings.StepKindRepeat,
         _ => Strings.StepKindHoldWhile,
     };
@@ -192,7 +221,7 @@ internal static class StepText
         _ => target.GetType().Name,
     };
 
-    private static string Button(MouseButton button) => button switch
+    public static string Button(MouseButton button) => button switch
     {
         MouseButton.Right => Strings.RowButtonRight,
         MouseButton.Middle => Strings.RowButtonMiddle,
