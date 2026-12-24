@@ -5,7 +5,7 @@ using Precisio.Core.Tests.Fakes;
 
 namespace Precisio.Core.Tests.Hotkeys;
 
-/// <summary>The hotkey field in Pengaturan takes keys from the hook, and new hotkeys apply at once.</summary>
+/// <summary>The hotkey field in Settings takes keys from the hook, and new hotkeys apply at once.</summary>
 public class HotkeyFilterCaptureTests
 {
     private static readonly Key F10 = new(0x79);

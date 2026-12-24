@@ -89,7 +89,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     }
 
     /// <summary>
-    /// Shows the controls of the view in front - Pengaturan, the editor, or else the tab - and hides the others, which
+    /// Shows the controls of the view in front - Settings, the editor, or else the tab - and hides the others, which
     /// also drops them from Tab. The run buttons of the Macro tab are the editor's too.
     /// </summary>
     private void ShowControls(bool settings = false)
@@ -147,7 +147,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             if (ConfirmDiscard())
             {
                 SetDocument(MacroDocument.New());
-                OpenEditor(); // Baru builds by hand; Rekam makes a new macro from a recording.
+                OpenEditor(); // New builds by hand; Record makes a new macro from a recording.
             }
         }
         else if (button == _macroOpen)
@@ -446,7 +446,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     }
 
     /// <summary>
-    /// Goes back to the Macro tab. What was edited stays in the macro, and its history in the session; Simpan or the
+    /// Goes back to the Macro tab. What was edited stays in the macro, and its history in the session; Save or the
     /// question before the macro is replaced saves it.
     /// </summary>
     private void CloseEditor()
@@ -480,7 +480,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     }
 
     /// <summary>
-    /// The editor's shortcuts, and the clicks it drops; the message loop asks before anything else. Pengaturan covers
+    /// The editor's shortcuts, and the clicks it drops; the message loop asks before anything else. Settings covers
     /// the editor and its shortcuts.
     /// </summary>
     /// <returns><c>true</c> if the message is dealt with.</returns>
@@ -614,7 +614,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _playForMode.Checked = _playbackMode == PlaybackRepeatMode.ForDuration;
     }
 
-    /// <summary>"Putaran 2 dari 3" or "Putaran 2"; empty while there is nothing to play.</summary>
+    /// <summary>"Pass 2 of 3" or "Pass 2"; empty while there is nothing to play.</summary>
     private string MacroProgressText()
     {
         if (_recording is { } recording)
@@ -644,7 +644,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             : string.Format(CultureInfo.InvariantCulture, Strings.Pass, GroupThousands(pass));
     }
 
-    /// <summary>"342 langkah · durasi 00:48 · belum disimpan", or the empty-state help.</summary>
+    /// <summary>"342 steps · 00:48 long · unsaved", or the empty-state help.</summary>
     private string MacroMetaText()
     {
         StepList steps = _document.Macro.Steps;
@@ -676,10 +676,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             _fields.First(f => f.Field.Equals(error.Field)).Name),
     };
 
-    /// <summary>"0,25x" or "0.25x", with the language's decimal separator.</summary>
-    private static string SpeedText(double speed) =>
-        speed.ToString(CultureInfo.InvariantCulture).Replace(".", Strings.DecimalSeparator) + "x";
+    /// <summary>"0.25x".</summary>
+    private static string SpeedText(double speed) => speed.ToString(CultureInfo.InvariantCulture) + "x";
 
-    /// <summary>Groups thousands with the language's separator: "1.284" or "1,284".</summary>
+    /// <summary>Groups thousands: "1,284".</summary>
     private static string GroupThousands(long value) => StepText.Group(value);
 }

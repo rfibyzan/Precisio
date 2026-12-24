@@ -20,7 +20,7 @@ internal interface IEditorHost
     /// <summary>The window that menus and pickers belong to.</summary>
     HWND Window { get; }
 
-    /// <summary>Saves like the Macro tab's Simpan.</summary>
+    /// <summary>Saves like the Macro tab's Save.</summary>
     void Save();
 
     /// <summary>The document's macro or changed mark is different now: show it in the title bar and status row.</summary>

@@ -120,7 +120,7 @@ internal sealed unsafe partial class MainWindow : Window
     private int _modalDepth;
     private SettingsPage? _settingsPage;
 
-    /// <summary>The macro editor while it is in front of the Macro tab, also under Pengaturan.</summary>
+    /// <summary>The macro editor while it is in front of the Macro tab, also under Settings.</summary>
     private EditorPage? _editorPage;
 
     /// <summary>The editor's history and selection for <see cref="_document"/>, once it was opened for it.</summary>
@@ -143,7 +143,7 @@ internal sealed unsafe partial class MainWindow : Window
     /// <summary>The auto clicker, a playback or a recording is going on: the tabs and the forms are locked.</summary>
     private bool IsRunning => _session is not null || _macroSession is not null || _recording is not null;
 
-    /// <param name="settings">From <c>settings.json</c>; their language is already applied (<see cref="Localization"/>).</param>
+    /// <param name="settings">From <c>settings.json</c>.</param>
     public static MainWindow Show(AppSettings settings)
     {
         RegisterClass(ClassName, ArrowCursor);
@@ -355,7 +355,7 @@ internal sealed unsafe partial class MainWindow : Window
     private void CloseWindow()
     {
         // An open dialog pumps messages, so a close from the taskbar gets here behind it: answer the dialog first.
-        // Pengaturan counts as one of them, but closes with the window.
+        // Settings counts as one of them, but closes with the window.
         if (_modalDepth > (_settingsPage is null ? 0 : 1))
         {
             return;
@@ -426,9 +426,9 @@ internal sealed unsafe partial class MainWindow : Window
         ShowPage(_settings.Tab == AppTab.Macro ? Page.Macro : Page.AutoClicker);
     }
 
-    /// <param name="label">Read now, and again when the language changes.</param>
+    /// <param name="label">Read now, and again by <see cref="OwnerButton.Relabel"/>.</param>
     /// <param name="group">The heading or label painted above the control, which screen readers hear before
-    /// <paramref name="label"/>: "Tombol mouse: Kiri".</param>
+    /// <paramref name="label"/>: "Mouse button: Left".</param>
     private OwnerButton AddButton(ButtonKind kind, Func<string> label, Func<string>? group = null)
     {
         int id = 100 + _buttons.Count + _fields.Count;
@@ -463,7 +463,7 @@ internal sealed unsafe partial class MainWindow : Window
         if (id == IdOk)
         {
             // Enter on a title button presses that button. Owner-drawn buttons are not push buttons to the dialog
-            // manager, so Enter arrives here as IDOK; without this, Enter on Tutup would start the clicker.
+            // manager, so Enter arrives here as IDOK; without this, Enter on Close would start the clicker.
             HWND focus = PInvoke.GetFocus();
             if (_titleBar!.Owns(focus))
             {
@@ -599,7 +599,7 @@ internal sealed unsafe partial class MainWindow : Window
                 ClearMessage();
                 if (field.Page == Page.Macro)
                 {
-                    InvalidateStatus(); // "Putaran 0 dari N" follows the count.
+                    InvalidateStatus(); // "Pass 0 of N" follows the count.
                 }
                 else
                 {
@@ -868,7 +868,7 @@ internal sealed unsafe partial class MainWindow : Window
         _play.Kind = _editorPage is not null && _macroSession is null ? ButtonKind.Outline : ButtonKind.Primary;
         UpdateRunButton(_play, _macroSession is not null);
 
-        // Pengaturan covers the tabs, which would hide a run's Stop button behind it. A run stays on its page, too.
+        // Settings covers the tabs, which would hide a run's Stop button behind it. A run stays on its page, too.
         _titleBar?.SetEnabled(TitleButtons.Settings, idle);
         _titleBar?.SetEnabled(TitleButtons.Back, idle);
         _tray?.SetStatus(TrayStatusNow());
@@ -933,7 +933,7 @@ internal sealed unsafe partial class MainWindow : Window
     {
         if (button == TitleButtons.Pin)
         {
-            // Pin and "Selalu di atas" are one setting; Pin keeps it at once, without Pengaturan.
+            // Pin and "Always on top" are one setting; Pin keeps it at once, without Settings.
             SetAlwaysOnTop(!_alwaysOnTop);
             SettingsStorage.TrySave(CurrentSettings());
         }
@@ -948,8 +948,8 @@ internal sealed unsafe partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Shows Pengaturan in place of the tabs or the editor; ⚙ again cancels it. Like a dialog, hotkeys start nothing meanwhile
-    /// (the emergency stop still works), and Pin waits for Simpan, which owns "Selalu di atas" while it is open.
+    /// Shows Settings in place of the tabs or the editor; ⚙ again cancels it. Like a dialog, hotkeys start nothing meanwhile
+    /// (the emergency stop still works), and Pin waits for Save, which owns "Always on top" while it is open.
     /// </summary>
     private void OpenSettings()
     {
@@ -970,7 +970,7 @@ internal sealed unsafe partial class MainWindow : Window
         ShowControls(settings: true);
         _titleBar!.SettingsActive = true;
         _titleBar.SetEnabled(TitleButtons.Pin, false);
-        var current = new SettingsChoice(AppTheme.Choice, Localization.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
+        var current = new SettingsChoice(AppTheme.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
         _settingsPage = SettingsPage.Open(Handle, SettingsBounds(), current, _palette, _fonts, _dpi, ApplySettings,
             SetCaptureTarget, CloseSettings);
         UpdateTitle();
@@ -978,7 +978,7 @@ internal sealed unsafe partial class MainWindow : Window
         RedrawAll();
     }
 
-    /// <summary>Names the view in front in the title bar: Pengaturan, the editor with its macro, or Precisio.</summary>
+    /// <summary>Names the view in front in the title bar: Settings, the editor with its macro, or Precisio.</summary>
     private void UpdateTitle()
     {
         EditorPage? editor = _settingsPage is null ? _editorPage : null;
@@ -1005,7 +1005,7 @@ internal sealed unsafe partial class MainWindow : Window
     private RECT EditorBounds() =>
         new() { top = _titleBar!.Bottom(_dpi), right = S(ClientWidth), bottom = S(FooterTop) };
 
-    /// <summary>Pengaturan is going: the tab or the editor it covered comes back, and the focus returns to ⚙.</summary>
+    /// <summary>Settings is going: the tab or the editor it covered comes back, and the focus returns to ⚙.</summary>
     private void CloseSettings()
     {
         SetCaptureTarget(null);
@@ -1039,7 +1039,7 @@ internal sealed unsafe partial class MainWindow : Window
 
     private void ApplySettings(SettingsChoice choice)
     {
-        (ThemeChoice theme, LanguageChoice language, bool alwaysOnTop, bool minimizeToTray, HotkeyBindings hotkeys) = choice;
+        (ThemeChoice theme, bool alwaysOnTop, bool minimizeToTray, HotkeyBindings hotkeys) = choice;
         _minimizeToTray = minimizeToTray;
         _titleBar!.MinimizesToTray = minimizeToTray;
         if (hotkeys != _bindings)
@@ -1051,14 +1051,6 @@ internal sealed unsafe partial class MainWindow : Window
         {
             AppTheme.Choice = theme;
             ApplyTheme();
-        }
-
-        // Ikuti Windows may give another language than at start, even when the choice is the same.
-        AppLanguage shown = Localization.Language;
-        Localization.Apply(language);
-        if (Localization.Language != shown)
-        {
-            ApplyLanguage();
         }
 
         if (alwaysOnTop != _alwaysOnTop)
@@ -1107,32 +1099,6 @@ internal sealed unsafe partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Shows every text in <see cref="Localization.Language"/>: the controls read their labels again, and what is
-    /// painted reads <see cref="Strings"/> at each paint. Nothing runs meanwhile: Pengaturan was open.
-    /// </summary>
-    private void ApplyLanguage()
-    {
-        _titleBar!.Relabel();
-        PInvoke.SetWindowText(Handle, Strings.AppTitle);
-        foreach (OwnerButton button in _buttons)
-        {
-            button.Relabel();
-        }
-
-        foreach (TextField field in _fields)
-        {
-            field.Relabel();
-        }
-
-        _editorPage?.ApplyLanguage();
-        UpdateTitle();
-        UpdateMacroWarning();
-        _tray?.Refresh();
-        Layout();
-        RedrawAll();
-    }
-
     private void ApplyTheme()
     {
         _palette = AppTheme.Palette;
@@ -1149,7 +1115,6 @@ internal sealed unsafe partial class MainWindow : Window
         return new AppSettings
         {
             Theme = AppTheme.Choice,
-            Language = Localization.Choice,
             AlwaysOnTop = _alwaysOnTop,
             MinimizeToTray = _minimizeToTray,
             Tab = _page == Page.Macro ? AppTab.Macro : AppTab.AutoClicker,
@@ -1262,6 +1227,6 @@ internal sealed unsafe partial class MainWindow : Window
             _fields.First(f => f.Field.Equals(error.Field)).Name),
     };
 
-    /// <param name="Text">Read at each paint, so the message follows the language.</param>
+    /// <param name="Text">Read at each paint.</param>
     private sealed record Message(Func<string> Text, Tone Tone);
 }

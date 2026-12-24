@@ -14,7 +14,7 @@ internal static class Keycaps
     private const int TextGap = 8;
 
     /// <summary>
-    /// Draws a title about keys: the keys, then what happens to them ("[Ctrl] [S] Tekan"). When both don't fit, the
+    /// Draws a title about keys: the keys, then what happens to them ("[Ctrl] [S] Press"). When both don't fit, the
     /// keys give way, so the text always shows.
     /// </summary>
     /// <param name="text">Empty for the keys alone.</param>

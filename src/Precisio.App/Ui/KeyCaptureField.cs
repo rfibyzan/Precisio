@@ -29,7 +29,7 @@ internal sealed unsafe class KeyCaptureField : Window
     private const nint RepeatBit = 1 << 30;
 
     private readonly ChordBuilder _builder = new();
-    private readonly Func<string> _label;
+    private readonly string _label;
     private readonly Action<KeyChord> _changed;
     private KeyChord? _chord;
     private bool _capturing;
@@ -37,7 +37,7 @@ internal sealed unsafe class KeyCaptureField : Window
     private Fonts _fonts;
     private uint _dpi;
 
-    private KeyCaptureField(Func<string> label, Action<KeyChord> changed, Palette palette, Fonts fonts, uint dpi)
+    private KeyCaptureField(string label, Action<KeyChord> changed, Palette palette, Fonts fonts, uint dpi)
     {
         _label = label;
         _changed = changed;
@@ -49,12 +49,12 @@ internal sealed unsafe class KeyCaptureField : Window
     public static void Register() => RegisterClass(ClassName, ArrowCursor);
 
     /// <param name="changed">Called with each chord the user records; not when <see cref="Chord"/> is set.</param>
-    /// <param name="label">The field's name for screen readers, read again by <see cref="Relabel"/>.</param>
-    public static KeyCaptureField Create(HWND parent, int id, Func<string> label, Action<KeyChord> changed,
+    /// <param name="label">The field's name for screen readers.</param>
+    public static KeyCaptureField Create(HWND parent, int id, string label, Action<KeyChord> changed,
         Palette palette, Fonts fonts, uint dpi)
     {
         var field = new KeyCaptureField(label, changed, palette, fonts, dpi);
-        field.Create(ClassName, label(), WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP,
+        field.Create(ClassName, label, WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP,
             default, 0, 0, 0, 0, parent, id);
         return field;
     }
@@ -95,13 +95,6 @@ internal sealed unsafe class KeyCaptureField : Window
         _palette = palette;
         _fonts = fonts;
         _dpi = dpi;
-        Redraw();
-    }
-
-    /// <summary>Names the field and repaints it in the language shown now.</summary>
-    public void Relabel()
-    {
-        UpdateName();
         Redraw();
     }
 
@@ -210,9 +203,9 @@ internal sealed unsafe class KeyCaptureField : Window
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
-    /// <summary>Screen readers read the window text: "Tombol atau kombinasi: Ctrl+S".</summary>
+    /// <summary>Screen readers read the window text: "Key or combination: Ctrl+S".</summary>
     private void UpdateName() =>
-        PInvoke.SetWindowText(Handle, _chord is null ? _label() : _label() + ": " + _chord);
+        PInvoke.SetWindowText(Handle, _chord is null ? _label : _label + ": " + _chord);
 
     private void Paint()
     {

@@ -8,7 +8,7 @@ namespace Precisio.Core.Tests.Macros.Editing;
 
 public class StepRowsTests
 {
-    // The design's macro: Wait / Ulangi 5 { F; Wait; Tahan W } / Tahan Shift sambil { Klik }.
+    // The design's macro: Wait / Repeat 5 { F; Wait; Hold W } / Hold Shift while { Click }.
     private static readonly StepList Design = StepList.Of(
         Wait(1000),
         Repeat(5, Press(Keys.F), Wait(200), HoldFor(KeyChord.Of(Keys.W), 2000)),

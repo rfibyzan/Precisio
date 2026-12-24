@@ -25,10 +25,10 @@ internal enum ButtonKind
     Checkbox,
     Primary,
 
-    /// <summary>Filled with the secondary colour: the editor's Simpan.</summary>
+    /// <summary>Filled with the secondary colour: the editor's Save.</summary>
     Secondary,
 
-    /// <summary>No fill or border; red text when <see cref="OwnerButton.Danger"/> (Hapus).</summary>
+    /// <summary>No fill or border; red text when <see cref="OwnerButton.Danger"/> (Delete).</summary>
     Ghost,
     Outline,
 
@@ -70,7 +70,7 @@ internal sealed unsafe class OwnerButton
 
     public string Text { get; set; }
 
-    /// <summary>Where <see cref="Text"/> comes from, read again by <see cref="Relabel"/> when the language changes.</summary>
+    /// <summary>Where <see cref="Text"/> comes from, read again by <see cref="Relabel"/>.</summary>
     public Func<string>? Label { get; init; }
 
     /// <summary>
@@ -113,7 +113,7 @@ internal sealed unsafe class OwnerButton
     /// <summary>Draw a primary button in the destructive colour (Stop).</summary>
     public bool Danger { get; set; }
 
-    /// <summary>Reads <see cref="Label"/> and <see cref="AccessibleName"/> again, after the language changed.</summary>
+    /// <summary>Reads <see cref="Label"/> and <see cref="AccessibleName"/> again, after what they say changed.</summary>
     public void Relabel()
     {
         if (Label is not null)
@@ -144,7 +144,7 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, Func<strin
     /// <summary>The tab this control belongs to, or <c>null</c> for one shown on every tab.</summary>
     public Page? Page { get; init; }
 
-    /// <summary>What the field is called in error messages, in the language shown now.</summary>
+    /// <summary>What the field is called in error messages.</summary>
     public string Name => name();
 
     public string? Suffix => suffix?.Invoke();
@@ -162,7 +162,7 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, Func<strin
 
     /// <summary>
     /// Writes <see cref="NameLabel"/>: the name, the unit painted after the value, and what is wrong with the value.
-    /// Call it once the field exists, and again after the language changed.
+    /// Call it once the field exists.
     /// </summary>
     public void Relabel()
     {

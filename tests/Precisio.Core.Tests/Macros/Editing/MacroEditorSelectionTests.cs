@@ -6,7 +6,7 @@ using static Precisio.Core.Tests.Macros.MacroBuilders;
 
 namespace Precisio.Core.Tests.Macros.Editing;
 
-/// <summary>Selecting several steps, and Bungkus / Buka bungkus.</summary>
+/// <summary>Selecting several steps, and Group / Ungroup.</summary>
 public class MacroEditorSelectionTests
 {
     // Rows: 0 Wait(1) / 1 Repeat / 2 Press F / 3 Wait(2) / 4 end of Repeat / 5 Wait(3) / 6 Wait(4)

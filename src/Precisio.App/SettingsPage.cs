@@ -14,9 +14,9 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Precisio.App;
 
 /// <summary>
-/// Pengaturan, after "Pengaturan (ID)" in docs/design/Precisio-UI.figcraft: hotkeys, theme, language, always on top
-/// and minimize to tray. A page inside the main window, below its title bar, in place of the tabs; the main window
-/// owns the size, the title bar, the theme, the DPI and the fonts. Nothing changes until Simpan.
+/// Settings, after "Settings" in docs/design/Precisio-UI.figcraft: hotkeys, theme, always on top and minimize to
+/// tray. A page inside the main window, below its title bar, in place of the tabs; the main window
+/// owns the size, the title bar, the theme, the DPI and the fonts. Nothing changes until Save.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class SettingsPage : Window
@@ -31,17 +31,12 @@ internal sealed unsafe class SettingsPage : Window
     private const int ContentWidth = ClientWidth - 2 * Padding;
     private const int HotkeyFieldWidth = 160;
 
-    /// <summary>Tema's track and Bahasa's select, which stand under each other.</summary>
-    private const int ChoiceWidth = 272;
+    private const int ThemeTrackWidth = 272;
     private const int FooterHeight = 65;
     private static bool s_registered;
 
     private static readonly ThemeChoice[] s_themes = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
 
-    private static readonly LanguageChoice[] s_languages =
-        [LanguageChoice.System, LanguageChoice.Indonesian, LanguageChoice.English];
-
-    private readonly HWND _parent;
     private readonly Action<SettingsChoice> _onSave;
     private readonly Action<HWND?> _setCapture;
     private readonly Action _onClosed;
@@ -53,7 +48,6 @@ internal sealed unsafe class SettingsPage : Window
     private readonly Dictionary<HotkeyAction, (string Text, FieldTone Tone)> _hotkeyMessages = [];
     private HotkeyBindings _hotkeys;
     private OwnerButton[] _themeButtons = [];
-    private OwnerButton _languageSelect = null!;
     private OwnerButton _alwaysOnTop = null!;
     private OwnerButton _minimizeToTray = null!;
     private OwnerButton _restore = null!;
@@ -63,22 +57,19 @@ internal sealed unsafe class SettingsPage : Window
     private Fonts _fonts;
     private uint _dpi;
     private ThemeChoice _theme;
-    private LanguageChoice _language;
     private RECT _themeTrack;
     private RECT _separator;
     private RECT _hotkeySeparator;
     private RECT _footerLine;
     private bool _closing;
 
-    private SettingsPage(HWND parent, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
+    private SettingsPage(SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
         Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action onClosed)
     {
-        _parent = parent;
         _palette = palette;
         _fonts = fonts;
         _dpi = dpi;
         _theme = current.Theme;
-        _language = current.Language;
         _initialAlwaysOnTop = current.AlwaysOnTop;
         _initialMinimizeToTray = current.MinimizeToTray;
         _hotkeys = current.Hotkeys;
@@ -100,7 +91,7 @@ internal sealed unsafe class SettingsPage : Window
     /// Creates the page at <paramref name="bounds"/> in <paramref name="parent"/>'s client area and focuses the first
     /// hotkey field. The fonts stay the parent's: it hands new ones over with <see cref="SetTheme"/>.
     /// </summary>
-    /// <param name="onSave">Simpan: apply and store the choices. The page closes first.</param>
+    /// <param name="onSave">Save: apply and store the choices. The page closes first.</param>
     /// <param name="setCapture">Sends every key to a hotkey field while it captures; <c>null</c> ends that.</param>
     /// <param name="onClosed">Runs before the page goes, so the parent can show its tabs again and keep the focus.</param>
     public static SettingsPage Open(HWND parent, RECT bounds, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
@@ -112,7 +103,7 @@ internal sealed unsafe class SettingsPage : Window
             s_registered = true;
         }
 
-        var page = new SettingsPage(parent, current, palette, fonts, dpi, onSave, setCapture, onClosed);
+        var page = new SettingsPage(current, palette, fonts, dpi, onSave, setCapture, onClosed);
         page.Create(ClassName, Strings.TitleSettings, Style, WINDOW_EX_STYLE.WS_EX_CONTROLPARENT,
             bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, parent);
         page.Initialize();
@@ -137,7 +128,6 @@ internal sealed unsafe class SettingsPage : Window
             AddButton(ButtonKind.Segment, Strings.ThemeLight, 0, Strings.SettingsTheme),
             AddButton(ButtonKind.Segment, Strings.ThemeDark, 0, Strings.SettingsTheme),
         ];
-        _languageSelect = AddButton(ButtonKind.Select, string.Empty, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _ = new SegmentGroup(_themeButtons);
         _alwaysOnTop = AddButton(ButtonKind.Checkbox, Strings.AlwaysOnTop, WINDOW_STYLE.WS_GROUP | WINDOW_STYLE.WS_TABSTOP);
         _alwaysOnTop.Checked = _initialAlwaysOnTop;
@@ -147,7 +137,6 @@ internal sealed unsafe class SettingsPage : Window
         _cancel = AddButton(ButtonKind.Outline, Strings.Cancel, WINDOW_STYLE.WS_TABSTOP);
         _save = AddButton(ButtonKind.Primary, Strings.SettingsSave, WINDOW_STYLE.WS_TABSTOP);
         SyncTheme();
-        SyncLanguage();
         CheckHotkeys();
 
         Layout();
@@ -170,7 +159,7 @@ internal sealed unsafe class SettingsPage : Window
     }
 
     /// <summary>
-    /// A clash with another Precisio hotkey is an error and blocks Simpan. A key people type with, or one another
+    /// A clash with another Precisio hotkey is an error and blocks Save. A key people type with, or one another
     /// program registered, only gets a warning: Precisio takes it from them while it runs, as the help below the
     /// fields says.
     /// </summary>
@@ -273,7 +262,7 @@ internal sealed unsafe class SettingsPage : Window
 
     /// <summary>
     /// Enter, which the dialog manager sends to the main window as IDOK: owner-drawn buttons are not push buttons
-    /// to it. Presses the focused button, and Simpan otherwise. Esc does nothing here: it may be a hotkey.
+    /// to it. Presses the focused button, and Save otherwise. Esc does nothing here: it may be a hotkey.
     /// </summary>
     public void PressEnter()
     {
@@ -333,33 +322,13 @@ internal sealed unsafe class SettingsPage : Window
             return;
         }
 
-        if (button == _languageSelect)
-        {
-            // A plain array, not LINQ over the enum: that alone costs Native AOT some 30 KB of generic code.
-            var names = new string?[s_languages.Length];
-            var chosen = new bool[s_languages.Length];
-            for (int i = 0; i < s_languages.Length; i++)
-            {
-                names[i] = LanguageName(s_languages[i]);
-                chosen[i] = s_languages[i] == _language;
-            }
-
-            // The main window already waits (its modal depth is up), so the menu needs no more than its own loop.
-            int index = PopupChoice.ChooseIndex(_parent, _languageSelect.Hwnd, names, chosen, _palette, _fonts, show => show());
-            if (index >= 0)
-            {
-                _language = s_languages[index];
-                SyncLanguage();
-            }
-        }
-        else if (button == _alwaysOnTop || button == _minimizeToTray)
+        if (button == _alwaysOnTop || button == _minimizeToTray)
         {
             button.Checked = !button.Checked;
         }
         else if (button == _restore)
         {
             _theme = AppSettings.Default.Theme;
-            _language = AppSettings.Default.Language;
             _alwaysOnTop.Checked = AppSettings.Default.AlwaysOnTop;
             _minimizeToTray.Checked = AppSettings.Default.MinimizeToTray;
             _hotkeys = AppSettings.Default.Hotkeys;
@@ -369,7 +338,6 @@ internal sealed unsafe class SettingsPage : Window
             }
 
             SyncTheme();
-            SyncLanguage();
             CheckHotkeys();
             Layout();
             RedrawAll();
@@ -388,15 +356,15 @@ internal sealed unsafe class SettingsPage : Window
     {
         if (_hotkeys.Conflicts().Count > 0)
         {
-            return; // Enter in a field while Simpan is disabled.
+            return; // Enter in a field while Save is disabled.
         }
 
-        var choice = new SettingsChoice(_theme, _language, _alwaysOnTop.Checked, _minimizeToTray.Checked, _hotkeys);
+        var choice = new SettingsChoice(_theme, _alwaysOnTop.Checked, _minimizeToTray.Checked, _hotkeys);
         Close();
         _onSave(choice);
     }
 
-    /// <summary>Closes the page as Batal does.</summary>
+    /// <summary>Closes the page as Cancel does.</summary>
     public void Cancel() => Close();
 
     private void Close()
@@ -424,24 +392,6 @@ internal sealed unsafe class SettingsPage : Window
             style = chosen ? style | (nint)WINDOW_STYLE.WS_TABSTOP : style & ~(nint)WINDOW_STYLE.WS_TABSTOP;
             PInvoke.SetWindowLongPtr(button.Hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE, style);
         }
-    }
-
-    /// <summary>Ikuti Windows names the language it gives now; each language is named in itself.</summary>
-    private static string LanguageName(LanguageChoice language) => language switch
-    {
-        LanguageChoice.Indonesian => Strings.LanguageIndonesian,
-        LanguageChoice.English => Strings.LanguageEnglish,
-        _ => Format(Strings.LanguageSystem, Localization.WindowsLanguage == AppLanguage.Indonesian
-            ? Strings.LanguageIndonesian
-            : Strings.LanguageEnglish),
-    };
-
-    /// <summary>The select paints the choice; its window text, which screen readers read, also names the field.</summary>
-    private void SyncLanguage()
-    {
-        _languageSelect.Text = LanguageName(_language);
-        PInvoke.SetWindowText(_languageSelect.Hwnd, Strings.SettingsLanguage + ": " + _languageSelect.Text);
-        PInvoke.InvalidateRect(_languageSelect.Hwnd, (RECT*)null, false);
     }
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
@@ -496,33 +446,30 @@ internal sealed unsafe class SettingsPage : Window
         _hotkeySeparator = Rect(left, y, width, Math.Max(1, S(1)));
         y += S(1) + S(20);
 
-        // Tampilan
+        // Appearance
         _texts.Add((Strings.SettingsAppearance, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
-        int choiceLeft = right - S(ChoiceWidth);
-        _texts.Add((Strings.SettingsTheme, Rect(left, y, choiceLeft - left, fieldHeight), TextStyle.Body));
-        _themeTrack = Rect(choiceLeft, y, S(ChoiceWidth), fieldHeight);
+        int trackLeft = right - S(ThemeTrackWidth);
+        _texts.Add((Strings.SettingsTheme, Rect(left, y, trackLeft - left, fieldHeight), TextStyle.Body));
+        _themeTrack = Rect(trackLeft, y, S(ThemeTrackWidth), fieldHeight);
         var labels = new int[_themeButtons.Length];
         for (int i = 0; i < labels.Length; i++)
         {
             labels[i] = measure.MeasureWidth(_themeButtons[i].Text, _fonts.BodyStrong); // Bold once chosen.
         }
 
-        int[] ends = SegmentTrack.Ends(labels, S(ChoiceWidth) - S(6), S(24));
+        int[] ends = SegmentTrack.Ends(labels, S(ThemeTrackWidth) - S(6), S(24));
         for (int i = 0; i < ends.Length; i++)
         {
             int start = i == 0 ? 0 : ends[i - 1];
-            Place(_themeButtons[i].Hwnd, Rect(choiceLeft + S(3) + start, y + S(3), ends[i] - start, S(30)));
+            Place(_themeButtons[i].Hwnd, Rect(trackLeft + S(3) + start, y + S(3), ends[i] - start, S(30)));
         }
 
-        y += fieldHeight + S(12);
-        _texts.Add((Strings.SettingsLanguage, Rect(left, y, choiceLeft - left, fieldHeight), TextStyle.Body));
-        Place(_languageSelect.Hwnd, Rect(choiceLeft, y, S(ChoiceWidth), fieldHeight));
         y += fieldHeight + S(20);
         _separator = Rect(left, y, width, Math.Max(1, S(1)));
         y += S(1) + S(20);
 
-        // Umum
+        // General
         _texts.Add((Strings.SettingsGeneral, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
         int x = left;

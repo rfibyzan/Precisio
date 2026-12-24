@@ -2,7 +2,7 @@ using Precisio.Core.Input;
 
 namespace Precisio.Core.Macros.Editing;
 
-/// <summary>The step types of the "Tambah langkah" menu, in the design's order.</summary>
+/// <summary>The step types of the "Add step" menu, in the design's order.</summary>
 public enum StepKind
 {
     Click,
@@ -20,7 +20,7 @@ public static class StepDefaults
 {
     private const long OneSecondUs = 1_000_000;
 
-    /// <param name="cursor">Where a new "Gerak kursor" step points: the cursor when it is added.</param>
+    /// <param name="cursor">Where a new "Move cursor" step points: the cursor when it is added.</param>
     public static MacroStep Create(StepKind kind, ScreenPoint cursor) => kind switch
     {
         StepKind.Click => new ClickStep(MouseButton.Left, 1, null),

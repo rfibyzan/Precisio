@@ -254,7 +254,7 @@ internal sealed unsafe class HotkeyField : Window
 
     private void Invalidate() => PInvoke.InvalidateRect(Handle, (RECT*)null, false);
 
-    /// <summary>Screen readers read the window text: "Rekam macro: F8".</summary>
+    /// <summary>Screen readers read the window text: "Record macro: F8".</summary>
     private void UpdateName()
     {
         string value = _capturing ? Strings.HotkeyPress : _chord?.ToString() ?? Strings.HotkeyNone;

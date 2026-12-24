@@ -3,7 +3,7 @@ using Windows.Win32.Foundation;
 
 namespace Precisio.App.Ui;
 
-/// <summary>The menus Precisio opens: a Select button's choices, the editor's Tambah and row menus.</summary>
+/// <summary>The menus Precisio opens: a Select button's choices, the editor's Add step and row menus.</summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal static class PopupChoice
 {

@@ -12,7 +12,7 @@ namespace Precisio.App.Editor;
 
 internal sealed unsafe partial class EditorPage
 {
-    /// <summary>The Tambah menu, in order; <c>null</c> is a separator.</summary>
+    /// <summary>The Add step menu, in order; <c>null</c> is a separator.</summary>
     private static readonly StepKind?[] s_addMenu =
     [
         StepKind.Click, StepKind.Scroll, StepKind.Move, StepKind.Key, StepKind.TypeText, StepKind.Wait, null,
@@ -63,7 +63,7 @@ internal sealed unsafe partial class EditorPage
 
     /// <summary>
     /// Whether to drop a mouse message: the second half of a double click on a card, after the first opened the panel
-    /// under the mouse. It would press whatever is there now, Hapus included.
+    /// under the mouse. It would press whatever is there now, Delete included.
     /// </summary>
     public bool SwallowsClick(MSG* message)
     {
@@ -225,7 +225,7 @@ internal sealed unsafe partial class EditorPage
         }
     }
 
-    /// <summary>Kelompokkan: asks for Ulangi or Tahan sambil under the active row, then wraps the selection in it.</summary>
+    /// <summary>Group: asks for Repeat or Hold while under the active row, then wraps the selection in it.</summary>
     private void Wrap()
     {
         if (_editor.Selected < 0)
@@ -339,7 +339,7 @@ internal sealed unsafe partial class EditorPage
     public static void ReturnMemory() =>
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
-    /// <returns>The kind picked from the Tambah menu, or <c>null</c> if the user dismissed it.</returns>
+    /// <returns>The kind picked from the Add step menu, or <c>null</c> if the user dismissed it.</returns>
     private StepKind? ChooseKind()
     {
         var items = new string?[s_addMenu.Length];

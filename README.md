@@ -1,7 +1,5 @@
 # Precisio
 
-[Bahasa Indonesia](README.id.md)
-
 Precisio is a Windows desktop app that combines an auto clicker with a macro recorder and player. It ships as one portable native `.exe` (about 3.3 MB, no installer, no .NET runtime needed) and is driven mostly by global hotkeys.
 
 ## Features
@@ -42,7 +40,7 @@ A macro is a list of steps you can arrange like blocks of code, by hand, from a 
   | `Esc` | Emergency stop for everything |
 
   The emergency stop can be rebound but never left empty, and it keeps working while a macro runs.
-- Light, dark, or follow Windows theme. English or Bahasa Indonesia, or follow Windows. Changes apply without a restart.
+- Light, dark, or follow Windows theme. Changes apply without a restart.
 - Always on top, and minimize to the system tray.
 - Settings are stored in `%APPDATA%\Precisio\settings.json`.
 

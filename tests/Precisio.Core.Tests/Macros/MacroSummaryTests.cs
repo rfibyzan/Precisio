@@ -59,33 +59,33 @@ public class MacroSummaryTests
         FluentActions.Invoking(() => MacroSummary.FormatClock(long.MaxValue)).Should().NotThrow();
     }
 
-    private static readonly DurationUnits Indonesian = new("ms", "dtk", "mnt", "jam", ',', '.');
+    private static readonly DurationUnits Units = new("ms", "s", "min", "h");
 
     [Theory]
     [InlineData(0L, "0 ms")]
-    [InlineData(500L, "0,5 ms")]
+    [InlineData(500L, "0.5 ms")]
     [InlineData(1_000L, "1 ms")]
     [InlineData(200_000L, "200 ms")]
-    [InlineData(999_400L, "999,4 ms")]
-    [InlineData(999_960L, "1 dtk")]
-    [InlineData(1_000_000L, "1 dtk")]
-    [InlineData(1_250_000L, "1,3 dtk")]
-    [InlineData(1_500_000L, "1,5 dtk")]
-    [InlineData(59_960_000L, "1 mnt")]
-    [InlineData(125_400_000L, "2 mnt 5 dtk")]
-    [InlineData(3_599_600_000L, "1 jam")]
-    [InlineData(5_400_000_000L, "1 jam 30 mnt")]
-    [InlineData(86_400_000_000L, "24 jam")]
-    [InlineData(3_600_000_000_000_000L, "1.000.000 jam")]
-    [InlineData(long.MaxValue, "2.562.047.788 jam 1 mnt")]
+    [InlineData(999_400L, "999.4 ms")]
+    [InlineData(999_960L, "1 s")]
+    [InlineData(1_000_000L, "1 s")]
+    [InlineData(1_250_000L, "1.3 s")]
+    [InlineData(1_500_000L, "1.5 s")]
+    [InlineData(59_960_000L, "1 min")]
+    [InlineData(125_400_000L, "2 min 5 s")]
+    [InlineData(3_599_600_000L, "1 h")]
+    [InlineData(5_400_000_000L, "1 h 30 min")]
+    [InlineData(86_400_000_000L, "24 h")]
+    [InlineData(3_600_000_000_000_000L, "1,000,000 h")]
+    [InlineData(long.MaxValue, "2,562,047,788 h 1 min")]
     public void Duration_text(long microseconds, string expected)
     {
-        MacroSummary.FormatDuration(microseconds, Indonesian).Should().Be(expected);
+        MacroSummary.FormatDuration(microseconds, Units).Should().Be(expected);
     }
 
     [Fact]
     public void Duration_text_rejects_negative()
     {
-        FluentActions.Invoking(() => MacroSummary.FormatDuration(-1, Indonesian)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => MacroSummary.FormatDuration(-1, Units)).Should().Throw<ArgumentOutOfRangeException>();
     }
 }

@@ -95,7 +95,7 @@ public class MacroRecorderTests
     [Fact]
     public void A_release_whose_press_came_before_the_recording_is_dropped()
     {
-        // The click on Rekam: its button went down before recording began.
+        // The click on Record: its button went down before recording began.
         Record(
                 RecordedEvent.Button(T(1), MouseButton.Left, down: false, At(1, 1)),
                 RecordedEvent.Key(T(2), Space, down: false),

@@ -28,7 +28,7 @@ public static class DurationText
     private const long PerSecond = 1_000_000;
     private const long PerMinute = 60_000_000;
 
-    public static (string Number, DurationUnit Unit) Format(long microseconds, char decimalSeparator)
+    public static (string Number, DurationUnit Unit) Format(long microseconds)
     {
         if (microseconds != 0 && microseconds % PerMinute == 0)
         {
@@ -47,26 +47,21 @@ public static class DurationText
 
         var milliseconds = microseconds / (decimal)PerMillisecond;
         var text = milliseconds.ToString("0.###", CultureInfo.InvariantCulture);
-        return (text.Replace('.', decimalSeparator), DurationUnit.Milliseconds);
+        return (text, DurationUnit.Milliseconds);
     }
 
-    public static DurationParseError TryParse(string number, DurationUnit unit, char decimalSeparator, out long microseconds)
+    public static DurationParseError TryParse(string number, DurationUnit unit, out long microseconds)
     {
         microseconds = 0;
         var text = number.Trim();
-        foreach (var character in text)
+        if (text.Contains(','))
         {
-            if (character is '.' or ',' && character != decimalSeparator)
-            {
-                return DurationParseError.WrongDecimalSeparator;
-            }
+            return DurationParseError.WrongDecimalSeparator;
         }
-
-        var format = new NumberFormatInfo { NumberDecimalSeparator = decimalSeparator.ToString() };
 
         try
         {
-            var value = decimal.Parse(text, NumberStyles.AllowDecimalPoint, format);
+            var value = decimal.Parse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
             var scaled = Math.Round(value * Factor(unit), MidpointRounding.AwayFromZero);
             if (scaled > long.MaxValue)
             {

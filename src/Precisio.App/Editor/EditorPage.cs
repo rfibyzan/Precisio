@@ -91,8 +91,7 @@ internal sealed unsafe partial class EditorPage : Window
     }
 
     /// <param name="label">
-    /// Read now, and again when the language changes; <c>null</c> for a select, whose text is its value, and for a
-    /// button that is only an icon.
+    /// <c>null</c> for a select, whose text is its value, and for a button that is only an icon.
     /// </param>
     /// <param name="accessibleName">The window text screen readers read, when it is not the label.</param>
     /// <param name="beside">See <see cref="OwnerButton.Beside"/>.</param>
@@ -183,43 +182,12 @@ internal sealed unsafe partial class EditorPage : Window
         ? string.Format(CultureInfo.CurrentCulture, Strings.EditorEmptyHelp, record)
         : Strings.EditorEmptyHelpNoHotkey;
 
-    /// <summary>The hotkeys changed in Pengaturan: name the new ones in the help texts.</summary>
+    /// <summary>The hotkeys changed in Settings: name the new ones in the help texts.</summary>
     public void HotkeysChanged()
     {
         _list.EmptyHelp = EmptyHelp();
         _list.Refresh();
         LayoutPanel();
-    }
-
-    /// <summary>
-    /// Shows every text in the language Pengaturan just chose. The list, the selection and the undo history stay; the
-    /// panel reads the selected step again, so durations take the language's decimal separator.
-    /// </summary>
-    public void ApplyLanguage()
-    {
-        foreach (OwnerButton button in _buttons)
-        {
-            button.Relabel();
-        }
-
-        foreach (TextField field in _fields)
-        {
-            field.Relabel();
-        }
-
-        _keyCapture.Relabel();
-
-        // A select's text is its value; emptying it makes the panel write value and name again.
-        foreach (OwnerButton select in new[] { _mouseButtonSelect, _clickActionSelect, _unitSelect, _positionSelect })
-        {
-            select.Text = string.Empty;
-        }
-
-        _list.EmptyHelp = EmptyHelp();
-        _list.Refresh();
-        LoadPanel();
-        Layout();
-        RedrawAll();
     }
 
     /// <summary>Takes the main window's theme, fonts, DPI, and the page's place in it.</summary>

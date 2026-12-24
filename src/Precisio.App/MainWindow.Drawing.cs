@@ -73,7 +73,7 @@ internal sealed unsafe partial class MainWindow
         _titleBar!.Layout(S(ClientWidth), _dpi);
         if (_settingsPage is not null)
         {
-            // Pengaturan covers everything below the title bar; nothing of the tabs is painted.
+            // Settings covers everything below the title bar; nothing of the tabs is painted.
             _tabTrack = _separator = _footerLine = _statusRect = default;
             return;
         }
@@ -381,7 +381,7 @@ internal sealed unsafe partial class MainWindow
             canvas.Label(stopLabel, emergency, _fonts.Small, p.MutedForeground);
         }
 
-        // Middle: "1.284 klik · 00:00:06", or in the editor "7 langkah · total 12 dtk".
+        // Middle: "1,284 clicks · 00:00:06", or in the editor "7 steps · 12 s total".
         RECT progress = row;
         progress.left = badgeRect.right + S(12);
         progress.right = emergency.left - S(12);

@@ -182,7 +182,6 @@ GdipGetImageGraphicsContext
 GdipCreateHICONFromBitmap
 GdipDisposeImage
 WINDOWPOS
-GetUserPreferredUILanguages
 
 // Popup menu
 MEASUREITEMSTRUCT

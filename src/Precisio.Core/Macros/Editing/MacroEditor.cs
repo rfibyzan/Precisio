@@ -176,7 +176,7 @@ public sealed class MacroEditor
 
     /// <summary>
     /// Inserts <paramref name="steps"/> where <see cref="Add"/> would put one step, as one undo entry, and selects
-    /// them all (Rekam di sini).
+    /// them all (Record here).
     /// </summary>
     /// <returns><c>false</c> if there are no steps, or they would nest blocks deeper than <see cref="Macro.MaxDepth"/>.</returns>
     public bool AddRange(IReadOnlyList<MacroStep> steps)
@@ -415,8 +415,8 @@ public sealed class MacroEditor
         return true;
     }
 
-    /// <summary>Puts the selected steps in a new block (Kelompokkan) and selects the block.</summary>
-    /// <param name="block">Makes the block around the given steps, e.g. Ulangi or Tahan sambil.</param>
+    /// <summary>Puts the selected steps in a new block (Group) and selects the block.</summary>
+    /// <param name="block">Makes the block around the given steps, e.g. Repeat or Hold while.</param>
     /// <returns><c>false</c> if nothing is selected or the block would nest deeper than <see cref="Macro.MaxDepth"/>.</returns>
     public bool Wrap(Func<StepList, BlockStep> block)
     {
@@ -432,7 +432,7 @@ public sealed class MacroEditor
             && Do([Removes(selected), new Op(true, at, [wrapper])], Selection.One(at, false));
     }
 
-    /// <summary>Puts the steps of the selected block in its place (Buka kelompok) and selects them.</summary>
+    /// <summary>Puts the steps of the selected block in its place (Ungroup) and selects them.</summary>
     /// <returns><c>false</c> unless one block is selected.</returns>
     public bool Unwrap()
     {

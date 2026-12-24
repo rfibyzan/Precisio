@@ -130,7 +130,7 @@ public class StepPanelLayoutTests
     }
 
     [Fact]
-    public void Tahan_sambil_shows_what_it_holds()
+    public void Hold_while_shows_what_it_holds()
     {
         Fields(new StepForm { Kind = StepKind.HoldWhile }).Should().Equal(F.HoldTarget, F.Keys, F.KeyHelp);
         Fields(new StepForm { Kind = StepKind.HoldWhile, Hold = HoldTargetKind.MouseButton })

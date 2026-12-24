@@ -9,7 +9,6 @@ namespace Precisio.Core.Tests.Macros.Editing;
 
 public class StepFormTests
 {
-    private const char Comma = ',';
 
     public static TheoryData<MacroStep> EveryShape => new()
     {
@@ -35,7 +34,7 @@ public class StepFormTests
     [MemberData(nameof(EveryShape))]
     public void From_then_Read_gives_the_same_step(MacroStep step)
     {
-        var result = StepForm.From(step, Comma).Read(step);
+        var result = StepForm.From(step).Read(step);
 
         result.Errors.Should().BeEmpty();
         result.Step.Should().Be(step);
@@ -44,16 +43,16 @@ public class StepFormTests
     [Fact]
     public void From_Wait_shows_a_lossless_duration()
     {
-        var form = StepForm.From(new WaitStep(16_700), Comma);
+        var form = StepForm.From(new WaitStep(16_700));
 
-        form.Duration.Should().Be("16,7");
+        form.Duration.Should().Be("16.7");
         form.Unit.Should().Be(DurationUnit.Milliseconds);
     }
 
     [Fact]
     public void From_cursor_position_leaves_coordinates_empty()
     {
-        var form = StepForm.From(Click(MouseButton.Left, 1, null), Comma);
+        var form = StepForm.From(Click(MouseButton.Left, 1, null));
 
         form.Position.Should().Be(PositionMode.Cursor);
         form.X.Should().BeEmpty();
@@ -68,7 +67,7 @@ public class StepFormTests
     public void Read_click_actions_keep_button_and_position(ClickAction action)
     {
         var current = Click(MouseButton.Right, 1, At(7, 8));
-        var form = StepForm.From(current, Comma) with { ClickAction = action };
+        var form = StepForm.From(current) with { ClickAction = action };
 
         MacroStep expected = action switch
         {
@@ -88,7 +87,7 @@ public class StepFormTests
     public void Read_key_actions_keep_the_keys(KeyStepAction action)
     {
         var current = Press(Keys.Ctrl, Keys.S);
-        var form = StepForm.From(current, Comma) with { KeyAction = action };
+        var form = StepForm.From(current) with { KeyAction = action };
 
         MacroStep expected = action switch
         {
@@ -105,7 +104,7 @@ public class StepFormTests
     {
         MacroStep[] steps = [Press(Keys.F), HoldFor(KeyChord.Of(Keys.W), 5), Click(MouseButton.Left, 2, null), HoldForMouse(MouseButton.Left, null, 5)];
 
-        foreach (var form in steps.Select(step => StepForm.From(step, Comma)))
+        foreach (var form in steps.Select(step => StepForm.From(step)))
         {
             form.OfferedKeyActions.Should().Equal(KeyStepAction.Press, KeyStepAction.Hold);
             form.OfferedClickActions.Should().Equal(ClickAction.Single, ClickAction.Double, ClickAction.Hold);
@@ -117,8 +116,8 @@ public class StepFormTests
     [InlineData(KeyAction.Up, ButtonAction.Up)]
     public void Down_and_up_are_offered_for_recorded_steps(KeyAction key, ButtonAction button)
     {
-        StepForm.From(Key(key, Keys.W), Comma).OfferedKeyActions.Should().Equal(Enum.GetValues<KeyStepAction>());
-        StepForm.From(new MouseButtonStep(MouseButton.Left, button, null), Comma).OfferedClickActions
+        StepForm.From(Key(key, Keys.W)).OfferedKeyActions.Should().Equal(Enum.GetValues<KeyStepAction>());
+        StepForm.From(new MouseButtonStep(MouseButton.Left, button, null)).OfferedClickActions
             .Should().Equal(Enum.GetValues<ClickAction>());
     }
 
@@ -128,8 +127,8 @@ public class StepFormTests
         var keys = HoldFor(KeyChord.Of(Keys.W), 2000);
         var mouse = HoldForMouse(MouseButton.Middle, At(3, 4), 500);
 
-        (StepForm.From(keys, Comma) with { KeyAction = KeyStepAction.Press }).Read(keys).Step.Should().Be(Press(Keys.W));
-        (StepForm.From(mouse, Comma) with { ClickAction = ClickAction.Single }).Read(mouse).Step
+        (StepForm.From(keys) with { KeyAction = KeyStepAction.Press }).Read(keys).Step.Should().Be(Press(Keys.W));
+        (StepForm.From(mouse) with { ClickAction = ClickAction.Single }).Read(mouse).Step
             .Should().Be(Click(MouseButton.Middle, 1, At(3, 4)));
     }
 
@@ -143,15 +142,15 @@ public class StepFormTests
             Scroll(ScrollDirection.Down, 3, null), Move(At(1, 2)), Type("a"), Repeat(5, Wait(1)), HoldWhile(Keys.Shift, Wait(1)),
         ];
 
-        timed.Should().OnlyContain(step => StepForm.From(step, Comma).HasDuration);
-        instant.Should().OnlyContain(step => !StepForm.From(step, Comma).HasDuration);
+        timed.Should().OnlyContain(step => StepForm.From(step).HasDuration);
+        instant.Should().OnlyContain(step => !StepForm.From(step).HasDuration);
     }
 
     [Fact]
     public void A_duration_that_is_not_shown_is_not_checked()
     {
         var current = HoldFor(KeyChord.Of(Keys.W), 5);
-        var form = StepForm.From(current, Comma) with { Duration = "abc", KeyAction = KeyStepAction.Press };
+        var form = StepForm.From(current) with { Duration = "abc", KeyAction = KeyStepAction.Press };
 
         form.Read(current).Step.Should().Be(Press(Keys.W));
     }
@@ -160,7 +159,7 @@ public class StepFormTests
     public void Read_block_keeps_the_current_children()
     {
         var current = Repeat(5, Wait(10), Press(Keys.A));
-        var form = StepForm.From(current, Comma);
+        var form = StepForm.From(current);
 
         (form with { RepeatCount = "3" }).Read(current).Step
             .Should().Be(new RepeatStep(3, current.Steps));
@@ -170,12 +169,12 @@ public class StepFormTests
 
     public static TheoryData<MacroStep, Func<StepForm, StepForm>, StepFieldError[]> ErrorCases => new()
     {
-        { Wait(1000), f => f with { Duration = "1.5" }, [new(StepField.Duration, StepFormError.WrongDecimalSeparator)] },
+        { Wait(1000), f => f with { Duration = "1,5" }, [new(StepField.Duration, StepFormError.WrongDecimalSeparator)] },
         { Wait(1000), f => f with { Duration = "abc" }, [new(StepField.Duration, StepFormError.NotANumber)] },
         { Wait(1000), f => f with { Duration = "1441", Unit = DurationUnit.Minutes }, [new(StepField.Duration, StepFormError.DurationTooLong)] },
         { Wait(1000), f => f with { Duration = "99999999999999999999" }, [new(StepField.Duration, StepFormError.DurationTooLong)] },
         {
-            HoldFor(KeyChord.Of(Keys.W), 5), f => f with { Duration = "0,5", Unit = DurationUnit.Milliseconds },
+            HoldFor(KeyChord.Of(Keys.W), 5), f => f with { Duration = "0.5", Unit = DurationUnit.Milliseconds },
             [new(StepField.Duration, StepFormError.DurationTooShort)]
         },
         {
@@ -186,7 +185,7 @@ public class StepFormTests
         { Scroll(ScrollDirection.Down, 3, null), f => f with { Ticks = "101" }, [new(StepField.Ticks, StepFormError.TicksOutOfRange)] },
         { Scroll(ScrollDirection.Down, 3, null), f => f with { Ticks = "x" }, [new(StepField.Ticks, StepFormError.NotAWholeNumber)] },
         {
-            Click(MouseButton.Left, 1, At(1, 1)), f => f with { X = "1,5", Y = "" },
+            Click(MouseButton.Left, 1, At(1, 1)), f => f with { X = "1.5", Y = "" },
             [new(StepField.X, StepFormError.NotAWholeNumber), new(StepField.Y, StepFormError.NotAWholeNumber)]
         },
         { Click(MouseButton.Left, 1, At(1, 1)), f => f with { X = "99999999999" }, [new(StepField.X, StepFormError.NotAWholeNumber)] },
@@ -200,7 +199,7 @@ public class StepFormTests
     [MemberData(nameof(ErrorCases))]
     public void Read_reports_field_errors(MacroStep current, Func<StepForm, StepForm> change, StepFieldError[] expected)
     {
-        var result = change(StepForm.From(current, Comma)).Read(current);
+        var result = change(StepForm.From(current)).Read(current);
 
         result.Step.Should().BeNull();
         result.Errors.Should().Equal(expected);
@@ -210,7 +209,7 @@ public class StepFormTests
     public void Read_ignores_fields_the_kind_does_not_use()
     {
         var current = Wait(1000);
-        var form = StepForm.From(current, Comma) with { Ticks = "x", X = "?" };
+        var form = StepForm.From(current) with { Ticks = "x", X = "?" };
 
         var result = form.Read(current);
 
@@ -221,7 +220,7 @@ public class StepFormTests
     [Fact]
     public void Read_with_a_step_of_another_kind_throws()
     {
-        var form = StepForm.From(Wait(1000), Comma);
+        var form = StepForm.From(Wait(1000));
 
         form.Invoking(f => f.Read(Click(MouseButton.Left, 1, null))).Should().Throw<ArgumentException>();
     }
@@ -229,7 +228,7 @@ public class StepFormTests
     [Fact]
     public void WithFixedPosition_fills_empty_coordinates_from_the_cursor()
     {
-        var form = StepForm.From(Click(MouseButton.Left, 1, null), Comma).WithFixedPosition(At(100, -20));
+        var form = StepForm.From(Click(MouseButton.Left, 1, null)).WithFixedPosition(At(100, -20));
 
         form.Position.Should().Be(PositionMode.Fixed);
         form.X.Should().Be("100");
@@ -239,7 +238,7 @@ public class StepFormTests
     [Fact]
     public void WithFixedPosition_keeps_typed_coordinates()
     {
-        var form = StepForm.From(Click(MouseButton.Left, 1, null), Comma) with { X = "5", Y = "6" };
+        var form = StepForm.From(Click(MouseButton.Left, 1, null)) with { X = "5", Y = "6" };
 
         var fixedForm = form.WithFixedPosition(At(100, -20));
 
@@ -250,7 +249,7 @@ public class StepFormTests
     [Fact]
     public void WithHold_mouse_starts_with_the_left_button_at_the_cursor()
     {
-        var form = StepForm.From(HoldWhile(Keys.W), Comma).WithHold(HoldTargetKind.MouseButton);
+        var form = StepForm.From(HoldWhile(Keys.W)).WithHold(HoldTargetKind.MouseButton);
 
         form.Hold.Should().Be(HoldTargetKind.MouseButton);
         form.Button.Should().Be(MouseButton.Left);
@@ -261,7 +260,7 @@ public class StepFormTests
     [Fact]
     public void WithHold_keys_starts_with_shift()
     {
-        var form = StepForm.From(HoldWhile(MouseButton.Right, At(1, 2)), Comma).WithHold(HoldTargetKind.Keys);
+        var form = StepForm.From(HoldWhile(MouseButton.Right, At(1, 2))).WithHold(HoldTargetKind.Keys);
 
         form.Hold.Should().Be(HoldTargetKind.Keys);
         form.Keys.Should().Be(KeyChord.Of(Keys.Shift));
@@ -270,7 +269,7 @@ public class StepFormTests
     [Fact]
     public void WithHold_the_same_kind_changes_nothing()
     {
-        var form = StepForm.From(HoldWhile(MouseButton.Right, At(1, 2)), Comma);
+        var form = StepForm.From(HoldWhile(MouseButton.Right, At(1, 2)));
 
         form.WithHold(HoldTargetKind.MouseButton).Should().Be(form);
     }

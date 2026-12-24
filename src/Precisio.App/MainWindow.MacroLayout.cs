@@ -5,7 +5,7 @@ using Windows.Win32.Graphics.Gdi;
 
 namespace Precisio.App;
 
-/// <summary>Layout and painting of the Macro tab, after "Macro / Siap (ID)" and "Macro / Kosong (ID)".</summary>
+/// <summary>Layout and painting of the Macro tab, after "Macro / Ready" and "Macro / Empty".</summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe partial class MainWindow
 {
@@ -70,7 +70,7 @@ internal sealed unsafe partial class MainWindow
         LayoutMacroFooter();
     }
 
-    /// <summary>Rekam and Putar share the row, on the Macro tab as in the editor.</summary>
+    /// <summary>Record and Play share the row, on the Macro tab as in the editor.</summary>
     private void LayoutMacroFooter()
     {
         RECT row = LayoutFooter();

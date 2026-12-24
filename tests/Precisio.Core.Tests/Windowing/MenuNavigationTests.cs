@@ -95,10 +95,10 @@ public class MenuNavigationTests
     [Fact]
     public void Letter_finds_the_next_entry_starting_with_it_and_wraps()
     {
-        string[] texts = ["Klik", "Scroll", "Ketik teks", "Tunggu"];
-        MenuNavigation.ByLetter(texts, AllEnabled, -1, 'k').Should().Be(0);
-        MenuNavigation.ByLetter(texts, AllEnabled, 0, 'K').Should().Be(2);
-        MenuNavigation.ByLetter(texts, AllEnabled, 2, 'k').Should().Be(0);
+        string[] texts = ["Hold", "Scroll", "Hold while", "Wait"];
+        MenuNavigation.ByLetter(texts, AllEnabled, -1, 'h').Should().Be(0);
+        MenuNavigation.ByLetter(texts, AllEnabled, 0, 'H').Should().Be(2);
+        MenuNavigation.ByLetter(texts, AllEnabled, 2, 'h').Should().Be(0);
         MenuNavigation.ByLetter(texts, AllEnabled, 1, 'x').Should().Be(-1);
     }
 

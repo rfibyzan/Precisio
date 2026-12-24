@@ -4,7 +4,7 @@ using Precisio.Core.Input;
 
 namespace Precisio.Core.Macros.Editing;
 
-/// <summary>The "Aksi" choice of the click panel: a click, a timed hold, or a button going down or up on its own.</summary>
+/// <summary>The "Action" choice of the click panel: a click, a timed hold, or a button going down or up on its own.</summary>
 public enum ClickAction
 {
     Single,
@@ -14,7 +14,7 @@ public enum ClickAction
     Up,
 }
 
-/// <summary>The "Aksi" choice of the key panel: a press, a timed hold, or the keys going down or up on their own.</summary>
+/// <summary>The "Action" choice of the key panel: a press, a timed hold, or the keys going down or up on their own.</summary>
 public enum KeyStepAction
 {
     Press,
@@ -66,8 +66,6 @@ public sealed record StepForm
 {
     public StepKind Kind { get; init; }
 
-    public char DecimalSeparator { get; init; } = ',';
-
     public string Duration { get; init; } = "1";
 
     public DurationUnit Unit { get; init; } = DurationUnit.Seconds;
@@ -109,7 +107,7 @@ public sealed record StepForm
 
     /// <summary>
     /// The key actions to choose from, in the order of the enum. Down and Up are what a recording is made of: they are
-    /// only offered while the step is one of them, because by hand a timed hold or a "Tahan sambil" block does the
+    /// only offered while the step is one of them, because by hand a timed hold or a "Hold while" block does the
     /// same and cannot be left without its release.
     /// </summary>
     public IReadOnlyList<KeyStepAction> OfferedKeyActions => KeyAction is KeyStepAction.Down or KeyStepAction.Up
@@ -121,9 +119,9 @@ public sealed record StepForm
         ? [ClickAction.Single, ClickAction.Double, ClickAction.Hold, ClickAction.Down, ClickAction.Up]
         : [ClickAction.Single, ClickAction.Double, ClickAction.Hold];
 
-    public static StepForm From(MacroStep step, char decimalSeparator)
+    public static StepForm From(MacroStep step)
     {
-        var form = new StepForm { Kind = StepDefaults.KindOf(step), DecimalSeparator = decimalSeparator };
+        var form = new StepForm { Kind = StepDefaults.KindOf(step) };
         return step switch
         {
             WaitStep wait => form.WithDuration(wait.DurationUs),
@@ -202,7 +200,7 @@ public sealed record StepForm
         Y = Y.Length == 0 ? Whole(cursor.Y) : Y,
     };
 
-    /// <summary>Switches what a "Tahan sambil" block holds: the left button at the cursor, or Shift, like a new step.</summary>
+    /// <summary>Switches what a "Hold while" block holds: the left button at the cursor, or Shift, like a new step.</summary>
     public StepForm WithHold(HoldTargetKind hold)
     {
         if (hold == Hold)
@@ -217,7 +215,7 @@ public sealed record StepForm
 
     private StepForm WithDuration(long microseconds)
     {
-        var (number, unit) = DurationText.Format(microseconds, DecimalSeparator);
+        var (number, unit) = DurationText.Format(microseconds);
         return this with { Duration = number, Unit = unit };
     }
 
@@ -234,7 +232,7 @@ public sealed record StepForm
 
     private long? ReadDuration(long minimum, List<StepFieldError> errors)
     {
-        var error = DurationText.TryParse(Duration, Unit, DecimalSeparator, out var microseconds) switch
+        var error = DurationText.TryParse(Duration, Unit, out var microseconds) switch
         {
             DurationParseError.None when microseconds < minimum => StepFormError.DurationTooShort,
             DurationParseError.None when microseconds > MacroStep.MaxDurationUs => StepFormError.DurationTooLong,

@@ -6,7 +6,7 @@ using static Precisio.Core.Tests.Macros.MacroBuilders;
 
 namespace Precisio.Core.Tests.Macros.Editing;
 
-/// <summary>Inserting a recording after the selection (Rekam di sini).</summary>
+/// <summary>Inserting a recording after the selection (Record here).</summary>
 public class MacroEditorAddRangeTests
 {
     private static readonly MacroStep[] Recorded = [Move(At(1, 1)), Wait(5), Down(Keys.A)];

@@ -14,9 +14,6 @@ internal static unsafe class Program
     [STAThread]
     private static int Main()
     {
-        // The language first: every message below, even the one about the Windows version, is in it.
-        AppSettings settings = SettingsStorage.Load();
-        Localization.Apply(settings.Language);
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
         {
             PInvoke.MessageBox(default, Strings.RequiresWindows10, Strings.AppTitle, MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONERROR);
@@ -28,7 +25,7 @@ internal static unsafe class Program
         GdiPlus.Start();
         try
         {
-            MainWindow window = MainWindow.Show(settings);
+            MainWindow window = MainWindow.Show(SettingsStorage.Load());
             RunMessageLoop(window);
         }
         catch (Exception exception) when (Window.UnhandledException is null)
@@ -66,7 +63,7 @@ internal static unsafe class Program
                 continue;
             }
 
-            // Gives the main window, with the editor and Pengaturan in it, dialog-style keyboard handling: Tab,
+            // Gives the main window, with the editor and Settings in it, dialog-style keyboard handling: Tab,
             // Shift+Tab, Enter, Esc, arrows within a group. Not the location picker: it reads Esc itself, which the
             // dialog manager would turn into IDCANCEL.
             HWND root = PInvoke.GetAncestor(message.hwnd, GET_ANCESTOR_FLAGS.GA_ROOT);

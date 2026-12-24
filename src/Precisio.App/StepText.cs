@@ -10,17 +10,11 @@ namespace Precisio.App;
 /// <summary>What the editor writes for a step: the row's title, subtitle and duration, and the type names.</summary>
 internal static class StepText
 {
-    /// <summary>Longest text a "Ketik teks" subtitle copies; the row cuts it with an ellipsis anyway.</summary>
+    /// <summary>Longest text a "Type text" subtitle copies; the row cuts it with an ellipsis anyway.</summary>
     private const int TypedTextPreview = 200;
 
-    private static DurationUnits? s_units;
-
-    /// <summary>Drops the units read from <see cref="Strings"/>, after the language changed.</summary>
-    public static void ResetUnits() => s_units = null;
-
-    public static DurationUnits Units => s_units ??= new DurationUnits(
-        Strings.DurationMs, Strings.DurationSeconds, Strings.DurationMinutes, Strings.DurationHours,
-        Strings.DecimalSeparator[0], Strings.GroupSeparator[0]);
+    public static DurationUnits Units { get; } = new(
+        Strings.DurationMs, Strings.DurationSeconds, Strings.DurationMinutes, Strings.DurationHours);
 
     public static string Title(StepRow row)
     {
@@ -103,7 +97,7 @@ internal static class StepText
         };
     }
 
-    /// <summary>A title's format without the place for what it acts on: "Tahan {0} sambil" gives "Tahan sambil".</summary>
+    /// <summary>A title's format without the place for what it acts on: "Hold {0} while" gives "Hold while".</summary>
     private static string ActionOf(string format) =>
         string.Join(' ', format.Replace("{0}", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
@@ -195,7 +189,7 @@ internal static class StepText
         _ => Strings.StepKindHoldWhile,
     };
 
-    /// <summary>"7 langkah · total 12 dtk", "7 langkah · terus", or "0 langkah".</summary>
+    /// <summary>"7 steps · 12 s total", "7 steps · forever", or "0 steps".</summary>
     public static string Summary(StepList steps)
     {
         long stepCount = MacroSummary.CountSteps(steps);
@@ -210,14 +204,13 @@ internal static class StepText
             : Format(Plural.Pick(stepCount, Strings.EditorSummaryForeverOne, Strings.EditorSummaryForever), count);
     }
 
-    /// <summary>"7 langkah", "1 step".</summary>
+    /// <summary>"7 steps", "1 step".</summary>
     private static string Steps(long count) => Format(Plural.Pick(count, Strings.RowStepCountOne, Strings.RowStepCount), Group(count));
 
     public static string Duration(long microseconds) => MacroSummary.FormatDuration(microseconds, Units);
 
-    /// <summary>Groups thousands with the language's separator (formatting is culture-invariant in this build).</summary>
-    public static string Group(long value) =>
-        value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', Units.GroupSeparator);
+    /// <summary>Groups thousands: "1,284".</summary>
+    public static string Group(long value) => value.ToString("#,0", CultureInfo.InvariantCulture);
 
     public static string Target(HoldTarget target) => target switch
     {

@@ -142,7 +142,7 @@ internal sealed unsafe class TitleBar
         }
     }
 
-    /// <summary>Whether ⚙ shows as on, while the window shows Pengaturan.</summary>
+    /// <summary>Whether ⚙ shows as on, while the window shows Settings.</summary>
     public bool SettingsActive
     {
         get => _settingsActive;
@@ -426,7 +426,7 @@ internal sealed unsafe class TitleBar
         bool focusRing = (state & Native.ODS_FOCUS) != 0 && (state & Native.ODS_NOFOCUSRECT) == 0;
         float radius = F(6);
 
-        // Pin while pinned and ⚙ while Pengaturan shows look pressed in; a disabled button never does.
+        // Pin while pinned and ⚙ while Settings shows look pressed in; a disabled button never does.
         bool on = !disabled && ((kind == TitleButtons.Pin && _pinned) || (kind == TitleButtons.Settings && _settingsActive));
         Rgb? fill = null;
         Rgb ink = kind == TitleButtons.Back ? p.Foreground : p.MutedForeground;
@@ -507,17 +507,6 @@ internal sealed unsafe class TitleBar
         {
             canvas.StrokeRounded(rect, radius, F(2), p.Ring);
         }
-    }
-
-    /// <summary>Names every button again, after the language changed; the owner sets <see cref="Title"/> itself.</summary>
-    public void Relabel()
-    {
-        foreach ((TitleButtons kind, HWND hwnd, _) in _buttons)
-        {
-            SetName(hwnd, Name(kind));
-        }
-
-        Invalidate();
     }
 
     private string Name(TitleButtons kind) => kind switch

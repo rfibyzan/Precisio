@@ -47,7 +47,7 @@ internal sealed unsafe class ButtonMotion
 
     /// <summary>
     /// Whether a new choice on <paramref name="button"/> may move: the user made it there, and Windows shows
-    /// animations. A value that comes from a file, a step or "Kembalikan default" is just there.
+    /// animations. A value that comes from a file, a step or "Restore defaults" is just there.
     /// </summary>
     public static bool Animates(OwnerButton button) => PInvoke.GetFocus() == button.Hwnd && AnimationsEnabled;
 

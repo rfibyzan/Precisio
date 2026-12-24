@@ -93,8 +93,6 @@ internal sealed unsafe partial class EditorPage
     /// <summary>What is wrong with the panel's fields, or <c>null</c>: the main window's status row shows it.</summary>
     public string? Error { get; private set; }
 
-    private static char DecimalSeparator => StepText.Units.DecimalSeparator;
-
     /// <summary>Creates the panel's controls in the order of <see cref="PanelField"/>, which is the Tab order.</summary>
     private void CreatePanel()
     {
@@ -103,7 +101,7 @@ internal sealed unsafe partial class EditorPage
             () => Strings.InspectorRepeatCount, () => Strings.InspectorRepeatForever);
         _directionSegments = AddSegments(() => Strings.InspectorDirection, () => Strings.InspectorScrollUp,
             () => Strings.InspectorScrollDown, () => Strings.InspectorScrollLeft, () => Strings.InspectorScrollRight);
-        _keyCapture = KeyCaptureField.Create(Handle, KeyCaptureId, () => Strings.KeyCaptureLabel, OnChordCaptured,
+        _keyCapture = KeyCaptureField.Create(Handle, KeyCaptureId, Strings.KeyCaptureLabel, OnChordCaptured,
             _palette, _fonts, _dpi);
         _panelControls.Add(_keyCapture.Hwnd);
         _keyList = AddPanelButton(ButtonKind.KeyList, label: null, () => Strings.KeyCaptureList, _keyCapture.Hwnd);
@@ -268,7 +266,7 @@ internal sealed unsafe partial class EditorPage
             return;
         }
 
-        ShowForm(StepForm.From(_editor.Rows[_editor.Selected].Step, DecimalSeparator));
+        ShowForm(StepForm.From(_editor.Rows[_editor.Selected].Step));
     }
 
     /// <summary>Writes <paramref name="form"/> into the controls.</summary>
@@ -378,7 +376,7 @@ internal sealed unsafe partial class EditorPage
         ShowChoices(form);
         if (result.Step is not { } step)
         {
-            // Coordinates a choice filled in (Koordinat tetap, Pilih di layar) stay in the fields until the other
+            // Coordinates a choice filled in (Fixed coordinates, Pick on screen) stay in the fields until the other
             // field is fixed; otherwise the next read would drop them.
             _loading = true;
             try
@@ -476,7 +474,7 @@ internal sealed unsafe partial class EditorPage
         }
         else if (id == _unitSelect.Id)
         {
-            // The number stays as typed: "2" ms becomes "2" dtk, as with any number-and-unit field.
+            // The number stays as typed: "2" ms becomes "2" s, as with any number-and-unit field.
             DurationUnit unit = PopupChoice.Choose(_host.Window, _unitSelect.Hwnd,
                 [.. Enum.GetValues<DurationUnit>().Select(u => (u, UnitName(u)))], shown.Unit, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { Unit = unit });
@@ -652,7 +650,7 @@ internal sealed unsafe partial class EditorPage
         }
     }
 
-    /// <summary>What is selected on the left; Duplikat, Hapus and ✕ on the right.</summary>
+    /// <summary>What is selected on the left; Duplicate, Delete and ✕ on the right.</summary>
     private void LayoutHeader(ref Canvas measure, HashSet<HWND> visible)
     {
         int top = _panelTop + S(StepPanelLayout.HeaderTop);

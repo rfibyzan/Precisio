@@ -6,7 +6,7 @@ using static Precisio.Core.Tests.Macros.MacroBuilders;
 
 namespace Precisio.Core.Tests.Macros.Editing;
 
-/// <summary>Cursor moves in a row, as a recording makes them, shown as one row ("Gerak kursor ×N").</summary>
+/// <summary>Cursor moves in a row, as a recording makes them, shown as one row ("Move cursor ×N").</summary>
 public class MoveRunTests
 {
     // Rows when the run is folded: 0 Wait(1) / 1 the run of steps 1-5 / 2 Click
