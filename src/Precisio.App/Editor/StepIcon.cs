@@ -68,12 +68,7 @@ internal static class StepIcon
                 break;
 
             case StepKind.Move: // a pointer
-                float left = cx - 4.5f * u;
-                float top = cy - 6.5f * u;
-                canvas.Line(left, top, left, top + 12 * u, stroke, ink);
-                canvas.Line(left, top + 12 * u, left + 3.5f * u, top + 8.5f * u, stroke, ink);
-                canvas.Line(left + 3.5f * u, top + 8.5f * u, left + 8.5f * u, top + 8.5f * u, stroke, ink);
-                canvas.Line(left + 8.5f * u, top + 8.5f * u, left, top, stroke, ink);
+                ButtonIcons.PaintPointer(ref canvas, cx - 4.5f * u, cy - 6.5f * u, u, stroke, ink);
                 break;
 
             default: // StepKind.TypeText: a "T"

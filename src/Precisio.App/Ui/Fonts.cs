@@ -16,6 +16,7 @@ internal sealed unsafe class Fonts : IDisposable
     public Fonts(uint dpi)
     {
         Dpi = dpi;
+        Title = Create(16, Semibold, dpi);
         Body = Create(14, Regular, dpi);
         BodyStrong = Create(14, Semibold, dpi);
         Small = Create(12, Regular, dpi);
@@ -24,6 +25,9 @@ internal sealed unsafe class Fonts : IDisposable
     }
 
     public uint Dpi { get; }
+
+    /// <summary>16 px semibold: the title bar.</summary>
+    public HFONT Title { get; }
 
     /// <summary>14 px: values, button labels, radio labels.</summary>
     public HFONT Body { get; }
@@ -41,7 +45,7 @@ internal sealed unsafe class Fonts : IDisposable
 
     public void Dispose()
     {
-        foreach (HFONT font in new[] { Body, BodyStrong, Small, SmallStrong, Tiny })
+        foreach (HFONT font in new[] { Title, Body, BodyStrong, Small, SmallStrong, Tiny })
         {
             PInvoke.DeleteObject(font);
         }

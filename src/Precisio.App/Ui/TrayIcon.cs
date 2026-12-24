@@ -18,7 +18,7 @@ internal enum TrayStatus
 
 /// <summary>
 /// The notification area icon, there only while the main window is hidden. The icon is drawn here at the size the
-/// taskbar wants, in the taskbar's colours, with a dot while something runs; see
+/// taskbar wants, with a dot while something runs; see
 /// docs/superpowers/specs/2026-12-12-tray-design.md.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
@@ -168,8 +168,8 @@ internal sealed unsafe class TrayIcon
     }
 
     /// <summary>
-    /// The logo in the taskbar's colours, as the title bar shows it in each mode, with a status dot at the bottom
-    /// right while something runs. Drawn into memory of our own, so the gap around the dot can be cut by hand.
+    /// The logo, with a status dot in the taskbar's mode at the bottom right while something runs. Drawn into memory of
+    /// our own, so the gap around the dot can be cut by hand.
     /// </summary>
     private static HICON Render(int size, TrayStatus status, bool lightTaskbar)
     {
@@ -181,8 +181,7 @@ internal sealed unsafe class TrayIcon
             PInvoke.GdipCreateBitmapFromScan0(size, size, size * 4, PixelFormat32bppArgb, (byte*)scan0, &bitmap);
             try
             {
-                Draw(bitmap, (ref Canvas canvas) => Logo.Paint(ref canvas, new RECT { right = size, bottom = size },
-                    palette.Primary, palette.PrimaryForeground));
+                Draw(bitmap, (ref Canvas canvas) => Logo.Paint(ref canvas, new RECT { right = size, bottom = size }));
 
                 if (status != TrayStatus.Idle)
                 {

@@ -39,6 +39,7 @@
   <data name="IntervalJitter" xml:space="preserve"><value>Random variation</value></data>
   <data name="IntervalJitterHelp" xml:space="preserve"><value>Shift each click's timing at random</value></data>
   <data name="SuffixPlusMinusMs" xml:space="preserve"><value>± ms</value></data>
+  <data name="Click" xml:space="preserve"><value>Click</value></data>
   <data name="MouseButton" xml:space="preserve"><value>Mouse button</value></data>
   <data name="ButtonLeft" xml:space="preserve"><value>Left</value></data>
   <data name="ButtonRight" xml:space="preserve"><value>Right</value></data>
@@ -130,7 +131,7 @@
   <data name="EditorDuplicate" xml:space="preserve"><value>Duplicate</value></data>
   <data name="EditorDelete" xml:space="preserve"><value>Delete</value></data>
   <data name="EditorSteps" xml:space="preserve"><value>Steps</value></data>
-  <data name="EditorSummary" xml:space="preserve"><value>{0} steps · {1} total</value></data>
+  <data name="EditorSummary" xml:space="preserve"><value>{0} steps · {1}</value></data>
   <data name="EditorSummaryForever" xml:space="preserve"><value>{0} steps · forever</value></data>
   <data name="EditorEmptyTitle" xml:space="preserve"><value>No steps yet</value></data>
   <data name="EditorEmptyHelp" xml:space="preserve"><value>Press Add step (Ins) to build the macro, or Record here ({0}) to fill it from a recording.</value></data>
@@ -195,7 +196,7 @@
   <data name="DurationHours" xml:space="preserve"><value>h</value></data>
   <data name="KeyCaptureListening" xml:space="preserve"><value>Waiting for a key…</value></data>
   <data name="KeyCaptureLabel" xml:space="preserve"><value>Key or combination</value></data>
-  <data name="KeyCaptureHelp" xml:space="preserve"><value>Click the field, then press the key. Precisio hotkeys ({0}) can't be captured here; pick them from the list.</value></data>
+  <data name="KeyCaptureHelp" xml:space="preserve"><value>Click the field, then press the key. Pick Precisio's own hotkeys from the list instead.</value></data>
   <data name="KeyCaptureList" xml:space="preserve"><value>Pick from the list</value></data>
   <data name="InspectorButton" xml:space="preserve"><value>Button</value></data>
   <data name="InspectorKey" xml:space="preserve"><value>Key</value></data>
@@ -209,7 +210,7 @@
   <data name="InspectorRounds" xml:space="preserve"><value>Repetitions</value></data>
   <data name="InspectorDuration" xml:space="preserve"><value>Duration</value></data>
   <data name="InspectorWaitHelp" xml:space="preserve"><value>0 to 24 hours</value></data>
-  <data name="InspectorHoldHelp" xml:space="preserve"><value>{0} is released afterwards</value></data>
+  <data name="InspectorHoldHelp" xml:space="preserve"><value>Released afterwards</value></data>
   <data name="InspectorRepeatSummary" xml:space="preserve"><value>{0} steps inside · {1} per pass · {2} total</value></data>
   <data name="InspectorRepeatForeverSummary" xml:space="preserve"><value>{0} steps inside · {1} per pass</value></data>
   <data name="InspectorText" xml:space="preserve"><value>Text</value></data>
@@ -270,7 +271,7 @@
   <data name="ClickCountOne" xml:space="preserve"><value>{0} click</value></data>
   <data name="MacroMetaOne" xml:space="preserve"><value>{0} step · {1} long</value></data>
   <data name="MacroMetaForeverOne" xml:space="preserve"><value>{0} step · repeats forever</value></data>
-  <data name="EditorSummaryOne" xml:space="preserve"><value>{0} step · {1} total</value></data>
+  <data name="EditorSummaryOne" xml:space="preserve"><value>{0} step · {1}</value></data>
   <data name="EditorSummaryForeverOne" xml:space="preserve"><value>{0} step · forever</value></data>
   <data name="RowTicksOne" xml:space="preserve"><value>{0} tick</value></data>
   <data name="RowRepeatTimesOne" xml:space="preserve"><value>Repeat {0} time</value></data>

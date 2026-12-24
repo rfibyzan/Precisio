@@ -29,7 +29,12 @@ internal sealed unsafe class SettingsPage : Window
     private const int ClientWidth = 400;
     private const int Padding = 16;
     private const int ContentWidth = ClientWidth - 2 * Padding;
-    private const int HotkeyFieldWidth = 160;
+
+    /// <summary>Wide enough for the keycaps of Ctrl+Shift+Alt and a key, with the ✕.</summary>
+    private const int HotkeyFieldWidth = 190;
+    private const int HotkeysHeight = 288;
+    private const int AppearanceHeight = 94;
+    private const int GeneralHeight = 78;
 
     private const int ThemeTrackWidth = 272;
     private const int FooterHeight = 65;
@@ -44,6 +49,7 @@ internal sealed unsafe class SettingsPage : Window
     private readonly bool _initialMinimizeToTray;
     private readonly List<OwnerButton> _buttons = [];
     private readonly List<(string Text, RECT Rect, TextStyle Style)> _texts = [];
+    private readonly List<RECT> _cards = [];
     private readonly Dictionary<HotkeyAction, HotkeyField> _hotkeyFields = [];
     private readonly Dictionary<HotkeyAction, (string Text, FieldTone Tone)> _hotkeyMessages = [];
     private HotkeyBindings _hotkeys;
@@ -58,8 +64,6 @@ internal sealed unsafe class SettingsPage : Window
     private uint _dpi;
     private ThemeChoice _theme;
     private RECT _themeTrack;
-    private RECT _separator;
-    private RECT _hotkeySeparator;
     private RECT _footerLine;
     private bool _closing;
 
@@ -414,11 +418,13 @@ internal sealed unsafe class SettingsPage : Window
     private void LayoutWith(ref Canvas measure)
     {
         _texts.Clear();
-        int left = S(Padding);
-        int width = S(ContentWidth);
-        int right = left + width;
+        _cards.Clear();
+        int left = S(Padding + Card.Inset);
+        int right = S(Padding + ContentWidth - Card.Inset);
+        int width = right - left;
         int fieldHeight = S(36);
-        int y = S(16);
+        int card = Card.Gap;
+        int y = AddCard(card, HotkeysHeight);
 
         // Hotkey: the name, and under it what to know about the key; the field on the right.
         _texts.Add((Strings.SettingsHotkeys, Rect(left, y, width, S(20)), TextStyle.Heading));
@@ -442,11 +448,10 @@ internal sealed unsafe class SettingsPage : Window
 
         int helpHeight = measure.MeasureHeight(Strings.HotkeyHelp, _fonts.Small, width);
         _texts.Add((Strings.HotkeyHelp, Rect(left, y, width, helpHeight), TextStyle.Help));
-        y += helpHeight + S(20);
-        _hotkeySeparator = Rect(left, y, width, Math.Max(1, S(1)));
-        y += S(1) + S(20);
 
         // Appearance
+        card += HotkeysHeight + Card.Gap;
+        y = AddCard(card, AppearanceHeight);
         _texts.Add((Strings.SettingsAppearance, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
         int trackLeft = right - S(ThemeTrackWidth);
@@ -465,11 +470,9 @@ internal sealed unsafe class SettingsPage : Window
             Place(_themeButtons[i].Hwnd, Rect(trackLeft + S(3) + start, y + S(3), ends[i] - start, S(30)));
         }
 
-        y += fieldHeight + S(20);
-        _separator = Rect(left, y, width, Math.Max(1, S(1)));
-        y += S(1) + S(20);
-
         // General
+        card += AppearanceHeight + Card.Gap;
+        y = AddCard(card, GeneralHeight);
         _texts.Add((Strings.SettingsGeneral, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
         int x = left;
@@ -488,9 +491,19 @@ internal sealed unsafe class SettingsPage : Window
         int restoreWidth = ButtonPainter.Width(ref measure, _restore, _fonts, _dpi);
         int cancelWidth = ButtonPainter.Width(ref measure, _cancel, _fonts, _dpi);
         int saveWidth = ButtonPainter.Width(ref measure, _save, _fonts, _dpi);
-        Place(_restore.Hwnd, Rect(left, buttonTop, restoreWidth, fieldHeight));
-        Place(_save.Hwnd, Rect(right - saveWidth, buttonTop, saveWidth, fieldHeight));
-        Place(_cancel.Hwnd, Rect(right - saveWidth - S(8) - cancelWidth, buttonTop, cancelWidth, fieldHeight));
+        int pageRight = S(Padding + ContentWidth);
+        Place(_restore.Hwnd, Rect(S(Padding), buttonTop, restoreWidth, fieldHeight));
+        Place(_save.Hwnd, Rect(pageRight - saveWidth, buttonTop, saveWidth, fieldHeight));
+        Place(_cancel.Hwnd, Rect(pageRight - saveWidth - S(8) - cancelWidth, buttonTop, cancelWidth, fieldHeight));
+    }
+
+    /// <summary>Adds a card as wide as the page's content.</summary>
+    /// <param name="top">In 96-DPI pixels, as <paramref name="height"/>.</param>
+    /// <returns>The top of what is in it.</returns>
+    private int AddCard(int top, int height)
+    {
+        _cards.Add(Rect(S(Padding), S(top), S(ContentWidth), S(height)));
+        return S(top + Card.Inset);
     }
 
     private void Paint()
@@ -506,7 +519,13 @@ internal sealed unsafe class SettingsPage : Window
         try
         {
             Palette p = _palette;
-            canvas.Fill(client, p.Background);
+            canvas.Fill(client, p.Page);
+            canvas.Fill(client with { top = _footerLine.top }, p.Card);
+            foreach (RECT card in _cards)
+            {
+                Card.Paint(ref canvas, card, p, _dpi);
+            }
+
             canvas.FillRounded(_themeTrack, S(8), p.Muted);
             foreach ((string text, RECT rect, TextStyle style) in _texts)
             {
@@ -528,8 +547,6 @@ internal sealed unsafe class SettingsPage : Window
                 }
             }
 
-            canvas.Fill(_hotkeySeparator, p.Border);
-            canvas.Fill(_separator, p.Border);
             canvas.Fill(_footerLine, p.Border);
         }
         finally

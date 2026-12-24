@@ -296,13 +296,14 @@ internal sealed unsafe class HotkeyField : Window
         Rgb tone = Tone == FieldTone.Error ? p.DestructiveText : p.Warning;
         Rgb border = focused ? p.Ring : toned ? tone : p.ControlBorder;
 
-        canvas.Fill(client, p.Background);
+        canvas.Fill(client, p.Card);
         float half = thick ? S(1) : Math.Max(1, S(1)) / 2f;
         RECT frame = client;
         frame.left += (int)half;
         frame.top += (int)half;
         frame.right -= (int)Math.Ceiling(half);
         frame.bottom -= (int)Math.Ceiling(half);
+        canvas.FillRounded(frame, S(6), p.Field);
         canvas.StrokeRounded(frame, S(6), thick ? S(2) : Math.Max(1, S(1)), border);
         if (focused && toned)
         {

@@ -924,9 +924,9 @@ internal sealed unsafe class StepListView : Window
         var canvas = new Canvas(dc);
         try
         {
-            canvas.Fill(client, _palette.Background);
+            canvas.Fill(client, _palette.Page);
             IReadOnlyList<StepRow> rows = _editor.Rows;
-            bool focused = PInvoke.GetFocus() == Handle;
+            bool focused = PInvoke.GetFocus() == Handle && ShowsFocus();
             if (rows.Count == 0)
             {
                 PaintEmpty(ref canvas, width, height);
@@ -953,7 +953,7 @@ internal sealed unsafe class StepListView : Window
                 PaintNumbers(ref canvas, first, paint.rcPaint.bottom, height);
             }
 
-            if (focused && _editor.Selected < 0 && ShowsFocus())
+            if (focused && _editor.Selected < 0)
             {
                 // No card to put the focus ring on: it goes round the list.
                 canvas.StrokeRounded(client, 0, S(2), _palette.Ring);
@@ -983,7 +983,7 @@ internal sealed unsafe class StepListView : Window
         if (_scrollX > 0)
         {
             RECT column = new() { right = NumbersRight, bottom = height };
-            canvas.Fill(column, _palette.Background);
+            canvas.Fill(column, _palette.Page);
             canvas.Fill(column with { left = column.right - Math.Max(1, S(1)) }, _palette.Border);
         }
 
@@ -1038,7 +1038,7 @@ internal sealed unsafe class StepListView : Window
     /// <summary>A block's closing label: "akhir ulangi", or the keys or mouse button it held and "lepas".</summary>
     private void PaintBlockEnd(ref Canvas canvas, StepRow row, RECT rect, bool selected)
     {
-        Rgb fill = selected ? _palette.Background : _palette.Muted;
+        Rgb fill = selected ? _palette.Field : _palette.Card;
         string action = StepText.CardText(row).Action;
         switch (StepText.Uses(row))
         {
@@ -1092,17 +1092,13 @@ internal sealed unsafe class StepListView : Window
         for (int d = 0; d < row.Depth; d++)
         {
             float x = RailX(d, line);
-            canvas.Line(x, top - S(RowGap), x, top + height + S(RowGap), line, p.Border);
-        }
-
-        if (selected)
-        {
-            canvas.FillRounded(card, S(8), p.Muted);
+            canvas.Line(x, top - S(RowGap), x, top + height + S(RowGap), line, p.Rail);
         }
 
         if (selected || !row.IsBlockEnd)
         {
-            canvas.StrokeRounded(card, S(8), line, selected ? p.ControlBorder : p.Border);
+            canvas.FillRounded(card, S(8), selected ? p.AccentMuted : p.Card);
+            canvas.StrokeRounded(card, S(8), selected ? IconStroke : line, selected ? p.Primary : p.Border);
         }
 
         if (row.IsBlockEnd)
@@ -1110,8 +1106,8 @@ internal sealed unsafe class StepListView : Window
             // "└": the block's rail turns into its closing label.
             float rail = RailX(row.Depth, line);
             float turn = top + (height / 2) + (line / 2);
-            canvas.Line(rail, top - S(RowGap), rail, turn + (line / 2), line, p.Border);
-            canvas.Line(rail, turn, card.left - S(4), turn, line, p.Border);
+            canvas.Line(rail, top - S(RowGap), rail, turn + (line / 2), line, p.Rail);
+            canvas.Line(rail, turn, card.left - S(4), turn, line, p.Rail);
             PaintBlockEnd(ref canvas, row, card with { left = card.left + S(CardPadding), right = card.right - S(CardPadding) },
                 selected);
         }
@@ -1145,8 +1141,7 @@ internal sealed unsafe class StepListView : Window
     private void PaintStep(ref Canvas canvas, StepRow row, RECT card, bool selected)
     {
         Palette p = _palette;
-        // On a selected card the background is the usual fill of chips and keycaps, so they take the list's there.
-        Rgb fill = selected ? p.Background : p.Muted;
+        Rgb fill = selected ? p.Field : p.Muted;
         int middle = (card.top + card.bottom) / 2;
         RECT line = card with { left = card.left + S(CardPadding), right = card.right - S(10) };
         (string action, string? details) = StepText.CardText(row);

@@ -21,12 +21,21 @@ internal readonly record struct Rgb(byte R, byte G, byte B)
         (byte)Math.Round(top * opacity + bottom * (1 - opacity));
 }
 
-/// <summary>Colour tokens from the design (zinc palette, docs/design/Precisio-UI.figcraft).</summary>
+/// <summary>
+/// Colour tokens from the design (zinc with a blue accent, docs/design/Precisio-UI.figcraft). <c>Page</c> is what cards
+/// lie on; <c>Card</c> also fills the title bar, the footer and the menus; <c>Field</c> is the inside of a field, select,
+/// radio or checkbox; <c>Raised</c> is the chosen segment's pill; <c>AccentMuted</c> fills a selected step;
+/// <c>Rail</c> is the line beside a block's steps.
+/// </summary>
 internal sealed record Palette(
-    Rgb Background,
+    Rgb Page,
+    Rgb Card,
+    Rgb Field,
+    Rgb Raised,
     Rgb Foreground,
     Rgb Primary,
     Rgb PrimaryForeground,
+    Rgb AccentMuted,
     Rgb Secondary,
     Rgb Muted,
     Rgb MutedForeground,
@@ -34,6 +43,7 @@ internal sealed record Palette(
     Rgb Input,
     Rgb ControlBorder,
     Rgb KeycapEdge,
+    Rgb Rail,
     Rgb Ring,
     Rgb Destructive,
     Rgb DestructiveForeground,
@@ -45,10 +55,14 @@ internal sealed record Palette(
     bool IsDark)
 {
     public static readonly Palette Light = new(
-        Background: Rgb.Hex(0xFFFFFF),
+        Page: Rgb.Hex(0xF4F4F5),
+        Card: Rgb.Hex(0xFFFFFF),
+        Field: Rgb.Hex(0xFFFFFF),
+        Raised: Rgb.Hex(0xFFFFFF),
         Foreground: Rgb.Hex(0x09090B),
-        Primary: Rgb.Hex(0x18181B),
-        PrimaryForeground: Rgb.Hex(0xFAFAFA),
+        Primary: Rgb.Hex(0x2563EB),
+        PrimaryForeground: Rgb.Hex(0xFFFFFF),
+        AccentMuted: Rgb.Hex(0xEFF4FE),
         Secondary: Rgb.Hex(0xF4F4F5),
         Muted: Rgb.Hex(0xF4F4F5),
         MutedForeground: Rgb.Hex(0x6E6E77),
@@ -56,6 +70,7 @@ internal sealed record Palette(
         Input: Rgb.Hex(0xE4E4E7),
         ControlBorder: Rgb.Hex(0x8A8A93),
         KeycapEdge: Rgb.Hex(0xD4D4D8),
+        Rail: Rgb.Hex(0xD4D4D8),
         Ring: Rgb.Hex(0x18181B),
         Destructive: Rgb.Hex(0xDC2626),
         DestructiveForeground: Rgb.Hex(0xFAFAFA),
@@ -67,10 +82,14 @@ internal sealed record Palette(
         IsDark: false);
 
     public static readonly Palette Dark = new(
-        Background: Rgb.Hex(0x09090B),
+        Page: Rgb.Hex(0x09090B),
+        Card: Rgb.Hex(0x18181B),
+        Field: Rgb.Hex(0x09090B),
+        Raised: Rgb.Hex(0x3F3F46),
         Foreground: Rgb.Hex(0xFAFAFA),
-        Primary: Rgb.Hex(0xFAFAFA),
-        PrimaryForeground: Rgb.Hex(0x18181B),
+        Primary: Rgb.Hex(0x60A5FA),
+        PrimaryForeground: Rgb.Hex(0x09090B),
+        AccentMuted: Rgb.Hex(0x1D2838),
         Secondary: Rgb.Hex(0x27272A),
         Muted: Rgb.Hex(0x27272A),
         MutedForeground: Rgb.Hex(0xA1A1AA),
@@ -78,6 +97,7 @@ internal sealed record Palette(
         Input: Rgb.Hex(0x3F3F46),
         ControlBorder: Rgb.Hex(0x71717A),
         KeycapEdge: Rgb.Hex(0x52525B),
+        Rail: Rgb.Hex(0x52525B),
         Ring: Rgb.Hex(0xD4D4D8),
         Destructive: Rgb.Hex(0xDC2626),
         DestructiveForeground: Rgb.Hex(0xFAFAFA),

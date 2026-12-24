@@ -189,7 +189,7 @@ internal static class StepText
         _ => Strings.StepKindHoldWhile,
     };
 
-    /// <summary>"7 steps · 12 s total", "7 steps · forever", or "0 steps".</summary>
+    /// <summary>"7 steps · 00:12", "7 steps · forever", or "0 steps".</summary>
     public static string Summary(StepList steps)
     {
         long stepCount = MacroSummary.CountSteps(steps);
@@ -200,7 +200,7 @@ internal static class StepText
 
         string count = Group(stepCount);
         return MacroAnalyzer.TotalDurationUs(steps) is { } total
-            ? Format(Plural.Pick(stepCount, Strings.EditorSummaryOne, Strings.EditorSummary), count, Duration(total))
+            ? Format(Plural.Pick(stepCount, Strings.EditorSummaryOne, Strings.EditorSummary), count, MacroSummary.FormatClock(total))
             : Format(Plural.Pick(stepCount, Strings.EditorSummaryForeverOne, Strings.EditorSummaryForever), count);
     }
 

@@ -238,10 +238,11 @@ internal sealed unsafe class KeyCaptureField : Window
     {
         Palette p = _palette;
         bool focused = PInvoke.GetFocus() == Handle;
-        canvas.Fill(client, p.Background);
+        canvas.Fill(client, p.Card);
 
         // The frame goes on under the ▾, which draws its right end.
         RECT frame = client with { right = client.right + S(8) };
+        canvas.FillRounded(frame, S(6), p.Field);
         canvas.StrokeRounded(frame, S(6), focused ? S(2) : Math.Max(1, S(1)), focused ? p.Ring : p.ControlBorder);
 
         RECT content = client with { left = client.left + S(10), right = client.right - S(6) };

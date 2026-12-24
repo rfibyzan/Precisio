@@ -794,8 +794,7 @@ internal sealed unsafe partial class EditorPage
                 break;
 
             case PanelField.KeyHelp:
-                string hotkeys = string.Join(", ", _host.Hotkeys.ToDictionary().Values);
-                Help(string.Format(CultureInfo.CurrentCulture, Strings.KeyCaptureHelp, hotkeys));
+                Help(Strings.KeyCaptureHelp);
                 break;
 
             case PanelField.Summary:
@@ -846,7 +845,7 @@ internal sealed unsafe partial class EditorPage
 
     private static string DurationHelp(StepForm form) => form.Kind == StepKind.Wait
         ? Strings.InspectorWaitHelp
-        : Format(Strings.InspectorHoldHelp, form.Keys);
+        : Strings.InspectorHoldHelp;
 
     private void PaintPanel(ref Canvas canvas, RECT client)
     {

@@ -103,14 +103,14 @@ internal sealed unsafe class TitleBar
             SET_WINDOW_POS_FLAGS.SWP_FRAMECHANGED | SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE
             | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
 
-    /// <summary>Drawn in Semibold after the logo.</summary>
+    /// <summary>Drawn after the logo or ←, cut with an ellipsis where it would reach the buttons.</summary>
     public string Title { get; set; }
 
-    /// <summary>Drawn smaller and muted after the title, cut with an ellipsis where it would reach the buttons.</summary>
-    public string? Detail { get; set; }
-
-    /// <summary>Whether a dot follows <see cref="Detail"/>; it still shows when the detail is cut.</summary>
+    /// <summary>Whether a dot follows <see cref="Title"/>; it still shows when the title is cut.</summary>
     public bool Unsaved { get; set; }
+
+    /// <summary>Whether a line sets the bar off from what is below; not above tabs or a toolbar, which belong to it.</summary>
+    public bool Separated { get; set; }
 
     /// <summary>Whether ← stands in the logo's place.</summary>
     public bool ShowBack
@@ -216,8 +216,12 @@ internal sealed unsafe class TitleBar
         int bottom = Bottom(dpi);
         int line = Math.Max(1, S(1));
 
-        canvas.Fill(new RECT { right = clientWidth, bottom = bottom }, palette.Background);
-        canvas.Fill(new RECT { top = bottom - line, right = clientWidth, bottom = bottom }, palette.Border);
+        canvas.Fill(new RECT { right = clientWidth, bottom = bottom }, palette.Card);
+        if (Separated)
+        {
+            canvas.Fill(new RECT { top = bottom - line, right = clientWidth, bottom = bottom }, palette.Border);
+        }
+
         if (!s_windows11 && !PInvoke.IsZoomed(_window))
         {
             // Windows 10 draws no border along the top once the caption is client area.
@@ -229,30 +233,19 @@ internal sealed unsafe class TitleBar
         int logoTop = (bottom - logo) / 2;
         if (!_showBack)
         {
-            Logo.Paint(ref canvas, new RECT { left = logoLeft, top = logoTop, right = logoLeft + logo, bottom = logoTop + logo },
-                palette.Primary, palette.PrimaryForeground);
+            Logo.Paint(ref canvas, new RECT { left = logoLeft, top = logoTop, right = logoLeft + logo, bottom = logoTop + logo });
         }
 
         Rgb titleInk = _active ? palette.Foreground : palette.MutedForeground;
         int textLeft = logoLeft + logo + S(TextGap);
         int textRight = RightButtons == 0 ? clientWidth - S(TextGap) : FirstButtonLeft(clientWidth, dpi) - S(TextGap);
-        int titleWidth = Math.Min(canvas.MeasureWidth(Title, fonts.BodyStrong), Math.Max(0, textRight - textLeft));
-        canvas.Label(Title, new RECT { left = textLeft, right = textLeft + titleWidth, bottom = bottom }, fonts.BodyStrong, titleInk);
-
-        if (Detail is { Length: > 0 } detail)
+        int dotWidth = Unsaved ? canvas.MeasureWidth(UnsavedDot, fonts.Title) : 0;
+        int titleRight = Math.Min(textLeft + canvas.MeasureWidth(Title, fonts.Title), textRight - dotWidth);
+        canvas.Label(Title, new RECT { left = textLeft, right = titleRight, bottom = bottom }, fonts.Title, titleInk);
+        if (Unsaved)
         {
-            int detailLeft = textLeft + titleWidth + S(TextGap);
-            int dotWidth = Unsaved ? canvas.MeasureWidth(UnsavedDot, fonts.Small) : 0;
-            int detailRight = Math.Min(detailLeft + canvas.MeasureWidth(detail, fonts.Small), textRight - dotWidth);
-            if (detailLeft < detailRight)
-            {
-                canvas.Label(detail, new RECT { left = detailLeft, right = detailRight, bottom = bottom }, fonts.Small, palette.MutedForeground);
-                if (Unsaved)
-                {
-                    canvas.Label(UnsavedDot, new RECT { left = detailRight, right = detailRight + dotWidth, bottom = bottom },
-                        fonts.Small, palette.MutedForeground);
-                }
-            }
+            canvas.Label(UnsavedDot, new RECT { left = titleRight, right = titleRight + dotWidth, bottom = bottom },
+                fonts.Title, palette.MutedForeground);
         }
     }
 
@@ -453,10 +446,10 @@ internal sealed unsafe class TitleBar
 
         if (disabled)
         {
-            ink = ink.Over(fill ?? p.Background, 0.5);
+            ink = ink.Over(fill ?? p.Card, 0.5);
         }
 
-        canvas.Fill(rect, p.Background);
+        canvas.Fill(rect, p.Card);
         if (fill is { } color)
         {
             canvas.FillRounded(rect, radius, color);

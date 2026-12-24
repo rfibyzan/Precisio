@@ -3,9 +3,9 @@
     Draws Precisio's logo into src/Precisio.App/Resources/Precisio.ico.
 
 .DESCRIPTION
-    The same shape as the title bar's logo (src/Precisio.App/Ui/Logo.cs), in units of an 18-unit square: a square
-    with corners of 5, a ring 9 across and 1.5 thick, and a dot 2 across. Light-mode colours, with a thin lighter
-    edge inside the square so the dark square still stands out on a dark taskbar.
+    The same shape as the title bar's logo (src/Precisio.App/Ui/Logo.cs), in units of a 256-unit square: a blue tile, a
+    "P" with a square corner and an open bowl, and a target's dot inside the bowl. Every edge of the "P" is rounded to
+    whole pixels, so its strokes stay sharp at 16 px.
 
     GDI+ (System.Drawing) with anti-aliasing and half-pixel offset, as Canvas draws. Each size is a PNG inside the
     ICO, which Windows reads from Vista on. Run it again whenever the logo changes, and commit the result.
@@ -22,9 +22,9 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $sizes = 16, 20, 24, 32, 40, 48, 64, 256
-$tile = [System.Drawing.Color]::FromArgb(255, 0x18, 0x18, 0x1B)  # Primary (light)
-$mark = [System.Drawing.Color]::FromArgb(255, 0xFA, 0xFA, 0xFA)  # PrimaryForeground (light)
-$edge = [System.Drawing.Color]::FromArgb(255, 0x52, 0x52, 0x5B)  # zinc-600
+$tileTop = [System.Drawing.Color]::FromArgb(255, 0x3B, 0x82, 0xF6)
+$tileBottom = [System.Drawing.Color]::FromArgb(255, 0x1D, 0x4E, 0xD8)
+$mark = [System.Drawing.Color]::FromArgb(255, 0xFF, 0xFF, 0xFF)
 
 function New-RoundedPath([float]$left, [float]$top, [float]$right, [float]$bottom, [float]$radius) {
     $d = [Math]::Max(0, [Math]::Min($radius * 2, [Math]::Min($right - $left, $bottom - $top)))
@@ -44,32 +44,40 @@ function New-LogoBitmap([int]$size) {
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    $unit = $size / 18.0
-    $path = New-RoundedPath 0 0 $size $size (5 * $unit)
-    $brush = New-Object System.Drawing.SolidBrush($tile)
+    $unit = $size / 256.0
+    $path = New-RoundedPath 0 0 $size $size (62 * $unit)
+    $from = New-Object System.Drawing.PointF(0, 0)
+    $to = New-Object System.Drawing.PointF(0, $size)
+    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($from, $to, $tileTop, $tileBottom)
+    $brush.WrapMode = [System.Drawing.Drawing2D.WrapMode]::TileFlipXY
     $g.FillPath($brush, $path)
 
-    # The edge: a stroke inside the square, like Canvas.StrokeRounded.
-    $edgeWidth = [Math]::Max(1.0, $size / 48.0)
-    $inset = $edgeWidth / 2
-    $edgePath = New-RoundedPath $inset $inset ($size - $inset) ($size - $inset) (5 * $unit - $inset)
-    $edgePen = New-Object System.Drawing.Pen($edge, $edgeWidth)
-    $g.DrawPath($edgePen, $edgePath)
+    # The "P", like Logo.Paint: [Math]::Round here and MathF.Round there both round a half to the even number.
+    $stroke = [Math]::Max(2, [Math]::Round(24 * $unit))
+    $width = 2 * [Math]::Round(69 * $unit)
+    $height = 2 * [Math]::Round(90 * $unit)
+    $bowl = 2 * [Math]::Round(62 * $unit)
+    $left = [Math]::Floor(($size - $width) / 2)
+    $top = [Math]::Floor(($size - $height) / 2)
+    $half = $stroke / 2.0
+    $stem = $left + $half
+    $upper = $top + $half
+    $lower = $top + $bowl - $half
+    $radius = ($lower - $upper) / 2
+    $turn = $left + $width - $half - $radius
+    $open = [Math]::Min($turn, $left + $stroke + [Math]::Max(1, [Math]::Round(18 * $unit)) + $half)
 
-    # The ring and the dot, like Canvas.StrokeCircle and FillCircle.
-    $center = $size / 2.0
-    # Below 18 px the mark keeps its 18 px size and the ring is 2 px thick: thinner turns grey. Logo.cs does the same.
-    $markUnit = [Math]::Max(1.0, $unit)
-    $ringWidth = if ($size -lt 18) { 2.0 } else { 1.5 * $unit }
-    $r = 4.5 * $markUnit - $ringWidth / 2
-    $ringPen = New-Object System.Drawing.Pen($mark, $ringWidth)
-    $g.DrawEllipse($ringPen, $center - $r, $center - $r, $r * 2, $r * 2)
-    $dot = 1 * $markUnit
+    $pen = New-Object System.Drawing.Pen($mark, $stroke)
+    $pen.StartCap = $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $g.DrawLine($pen, [float]$stem, [float]($top + $height - $half), [float]$stem, [float]$upper)
+    $g.DrawLine($pen, [float]$stem, [float]$upper, [float]$turn, [float]$upper)
+    $g.DrawArc($pen, [float]($turn - $radius), [float]$upper, [float](2 * $radius), [float](2 * $radius), [float]270, [float]180)
+    $g.DrawLine($pen, [float]$turn, [float]$lower, [float]$open, [float]$lower)
+    $dot = [Math]::Max(1, [Math]::Round(18 * $unit))
     $markBrush = New-Object System.Drawing.SolidBrush($mark)
-    $g.FillEllipse($markBrush, $center - $dot, $center - $dot, $dot * 2, $dot * 2)
+    $g.FillEllipse($markBrush, [float]($left + $width / 2.0 - $dot), [float]($top + $bowl / 2.0 - $dot), [float](2 * $dot), [float](2 * $dot))
 
-    $g.Dispose(); $brush.Dispose(); $edgePen.Dispose(); $ringPen.Dispose(); $markBrush.Dispose()
-    $path.Dispose(); $edgePath.Dispose()
+    $g.Dispose(); $brush.Dispose(); $pen.Dispose(); $markBrush.Dispose(); $path.Dispose()
     return $bitmap
 }
 

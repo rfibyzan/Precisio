@@ -9,41 +9,34 @@ namespace Precisio.App;
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe partial class MainWindow
 {
-    private RECT _fileCard;
+    private const int RecordingHeight = 156;
+    private const int SpeedHeight = 90;
+    private const int RepetitionHeight = 166;
+
+    private RECT _fileRow;
     private RECT _speedTrack;
 
-    /// <param name="y">The top of the page, below the tabs.</param>
-    private void LayoutMacro(ref Canvas measure, int y)
+    /// <param name="left">The left edge of what is in the cards.</param>
+    private void LayoutMacro(ref Canvas measure, int left, int right)
     {
-        int left = S(Padding);
-        int width = S(ContentWidth);
-        int right = left + width;
+        int width = right - left;
         int fieldHeight = S(36);
         int smallField = S(104);
         int gap = S(8);
 
-        // Recording: the file card, then its buttons.
+        // Recording: the file, then its buttons.
+        int card = HeaderBottom + 1 + Card.Gap;
+        int y = AddCard(card, RecordingHeight);
         AddText(Strings.Recording, Rect(left, y, width, S(20)), TextStyle.Heading);
         y += S(28);
-        int cardHeight = S(62);
-        if (_document.Macro.Steps.Count == 0)
-        {
-            // The help on how to start takes as many lines as it needs.
-            int textWidth = width - S(12 + 36 + 12 + 12);
-            cardHeight = Math.Max(cardHeight, S(11 + 20 + 2 + 11) + measure.MeasureHeight(MacroMetaText(), _fonts.Small, textWidth));
-        }
-
-        _fileCard = Rect(left, y, width, cardHeight);
-        y += cardHeight + S(12);
-        PlaceRow([_macroNew, _macroOpen, _macroSave, _macroEdit], left, right, y, fieldHeight, gap, ref measure);
-        y += fieldHeight + S(20);
-
-        _separator = Rect(left, y, width, Math.Max(1, S(1)));
-        y += S(21);
+        _fileRow = Rect(left, y, width, S(54));
+        PlaceRow([_macroNew, _macroOpen, _macroSave, _macroEdit], left, right, _fileRow.bottom + S(12), fieldHeight, gap, ref measure);
 
         // Speed: heading with help on the right, then the presets.
+        card += RecordingHeight + Card.Gap;
+        y = AddCard(card, SpeedHeight);
         AddText(Strings.Speed, Rect(left, y, width, S(20)), TextStyle.Heading);
-        AddBesideHeading(Strings.SpeedHelp, y, TextStyle.Help, ref measure);
+        AddBesideHeading(Strings.SpeedHelp, right, y, TextStyle.Help, ref measure);
         y += S(28);
         _speedTrack = Rect(left, y, width, fieldHeight);
         int inner = width - S(6);
@@ -54,9 +47,9 @@ internal sealed unsafe partial class MainWindow
             Place(_speedButtons[i].Hwnd, Rect(start, y + S(3), end - start, S(30)));
         }
 
-        y += fieldHeight + S(20);
-
         // Repeat: one row per mode, each with its own field.
+        card += SpeedHeight + Card.Gap;
+        y = AddCard(card, RepetitionHeight);
         AddText(Strings.Repeat, Rect(left, y, width, S(20)), TextStyle.Heading);
         y += S(28);
         int afterCount = PlaceRadio(_playCountMode, left, y + S(6), ref measure);
@@ -104,17 +97,17 @@ internal sealed unsafe partial class MainWindow
     {
         Palette p = _palette;
         canvas.FillRounded(_speedTrack, S(8), p.Muted);
-        PaintFileCard(ref canvas, _fileCard);
+        PaintFile(ref canvas, _fileRow);
     }
 
-    private void PaintFileCard(ref Canvas canvas, RECT card)
+    /// <summary>The macro's file name and length, or how to get one.</summary>
+    private void PaintFile(ref Canvas canvas, RECT row)
     {
         Palette p = _palette;
-        canvas.StrokeRounded(card, S(8), Math.Max(1, S(1)), p.Border);
 
         // A page with a folded corner and two lines of text.
         int box = S(36);
-        RECT icon = Rect(card.left + S(12), card.top + (card.bottom - card.top - box) / 2, box, box);
+        RECT icon = Rect(row.left, row.top + (row.bottom - row.top - box) / 2, box, box);
         canvas.FillRounded(icon, S(6), p.Muted);
         float stroke = Math.Max(1.25f, S(1) * 1.5f);
         float pageLeft = icon.left + S(11);
@@ -134,19 +127,22 @@ internal sealed unsafe partial class MainWindow
         canvas.Line(lineLeft, middle, lineRight, middle, stroke, ink);
         canvas.Line(lineLeft, middle + S(4), lineRight - S(2), middle + S(4), stroke, ink);
 
-        RECT title = card;
+        bool empty = _document.Macro.Steps.Count == 0;
+        RECT title = row;
         title.left = icon.right + S(12);
-        title.right -= S(12);
-        title.top += S(11);
+        title.top += empty ? 0 : S(8);
         title.bottom = title.top + S(20);
         canvas.Label(MacroTitleText(), title, _fonts.Body, p.Foreground);
 
         RECT meta = title;
         meta.top = title.bottom + S(2);
-        if (_document.Macro.Steps.Count == 0)
+        if (empty)
         {
-            meta.bottom = card.bottom;
-            canvas.Text(MacroMetaText(), meta, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_WORDBREAK);
+            // Two lines. A long Record hotkey would need a third; the Record button names it as well.
+            meta.bottom = row.bottom;
+            string help = MacroMetaText();
+            bool fits = canvas.MeasureHeight(help, _fonts.Small, meta.right - meta.left) <= meta.bottom - meta.top;
+            canvas.Text(fits ? help : Strings.MacroNoneHelpNoHotkey, meta, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_WORDBREAK);
             return;
         }
 

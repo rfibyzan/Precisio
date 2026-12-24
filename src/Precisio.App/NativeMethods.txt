@@ -87,6 +87,8 @@ GdipDeletePath
 GdipAddPathArc
 GdipClosePathFigure
 GdipCreateSolidFill
+GdipCreateLineBrush
+GdipAddPathLine
 GdipDeleteBrush
 GdipFillPath
 GdipSetClipRectI

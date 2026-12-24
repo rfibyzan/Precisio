@@ -48,6 +48,21 @@ internal unsafe ref struct Canvas
         PInvoke.GdipDeletePath(path);
     }
 
+    /// <summary>A rounded shape whose colour runs from <paramref name="top"/> to <paramref name="bottom"/>.</summary>
+    public void FillRoundedGradient(RECT rect, float radius, Rgb top, Rgb bottom)
+    {
+        GpPath* path = RoundedPath(rect, radius, inset: 0);
+        PointF from = new() { X = rect.left, Y = rect.top };
+        PointF to = new() { X = rect.left, Y = rect.bottom };
+        GpLineGradient* brush = null;
+
+        // Flipped tiling: past either end the colour goes on from that end instead of jumping to the other.
+        PInvoke.GdipCreateLineBrush(&from, &to, top.Argb, bottom.Argb, WrapMode.WrapModeTileFlipXY, &brush);
+        PInvoke.GdipFillPath(Graphics, (GpBrush*)brush, path);
+        PInvoke.GdipDeleteBrush((GpBrush*)brush);
+        PInvoke.GdipDeletePath(path);
+    }
+
     /// <summary>Fills only the part of a rounded shape that lies inside <paramref name="part"/>.</summary>
     public void FillRoundedPart(RECT rect, float radius, RECT part, Rgb color)
     {
@@ -83,12 +98,33 @@ internal unsafe ref struct Canvas
         PInvoke.GdipDeletePen(pen);
     }
 
+    /// <summary>A filled triangle with corners rounded by <paramref name="soft"/>, which goes beyond the points.</summary>
+    public void FillTriangle(float x1, float y1, float x2, float y2, float x3, float y3, float soft, Rgb color)
+    {
+        GpPath* path = null;
+        PInvoke.GdipCreatePath(FillMode.FillModeAlternate, &path);
+        PInvoke.GdipAddPathLine(path, x1, y1, x2, y2);
+        PInvoke.GdipAddPathLine(path, x2, y2, x3, y3);
+        PInvoke.GdipClosePathFigure(path);
+        GpSolidFill* brush = null;
+        PInvoke.GdipCreateSolidFill(color.Argb, &brush);
+        PInvoke.GdipFillPath(Graphics, (GpBrush*)brush, path);
+        PInvoke.GdipDeleteBrush((GpBrush*)brush);
+        GpPen* pen = Pen(color, soft * 2);
+        PInvoke.GdipDrawPath(Graphics, pen, path);
+        PInvoke.GdipDeletePen(pen);
+        PInvoke.GdipDeletePath(path);
+    }
+
     /// <summary>Part of the ellipse in <paramref name="bounds"/>; angles in degrees, clockwise from 3 o'clock.</summary>
-    public void Arc(RECT bounds, float startDegrees, float sweepDegrees, float width, Rgb color)
+    public void Arc(RECT bounds, float startDegrees, float sweepDegrees, float width, Rgb color) =>
+        Arc(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, startDegrees, sweepDegrees, width, color);
+
+    /// <summary>Part of the ellipse in a box that need not lie on whole pixels.</summary>
+    public void Arc(float left, float top, float boxWidth, float boxHeight, float startDegrees, float sweepDegrees, float width, Rgb color)
     {
         GpPen* pen = Pen(color, width);
-        PInvoke.GdipDrawArc(Graphics, pen, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
-            startDegrees, sweepDegrees);
+        PInvoke.GdipDrawArc(Graphics, pen, left, top, boxWidth, boxHeight, startDegrees, sweepDegrees);
         PInvoke.GdipDeletePen(pen);
     }
 

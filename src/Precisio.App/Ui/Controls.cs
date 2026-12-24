@@ -79,6 +79,9 @@ internal sealed unsafe class OwnerButton
     /// </summary>
     public Func<string>? AccessibleName { get; init; }
 
+    /// <summary>Drawn before the label of a segment or a run button.</summary>
+    public ButtonIcon Icon { get; set; }
+
     /// <summary>Keyboard shortcut shown after the label, such as "F6".</summary>
     public string? Hint { get; set; }
 

@@ -108,7 +108,7 @@ internal sealed unsafe partial class EditorPage
         var canvas = new Canvas(dc);
         try
         {
-            canvas.Fill(client, _palette.Background);
+            canvas.Fill(client, _palette.Card);
             canvas.Fill(_toolbarLine, _palette.Border);
             if (_panelOpen)
             {

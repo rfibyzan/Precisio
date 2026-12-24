@@ -43,14 +43,14 @@ internal static unsafe class FieldPainter
         Rgb border = field.HasError ? p.Destructive : focused ? p.Ring : p.ControlBorder;
         if (!enabled)
         {
-            border = border.Over(p.Background, 0.5);
+            border = border.Over(p.Card, 0.5);
         }
 
-        canvas.FillRounded(field.Frame, S(6), p.Background);
+        canvas.FillRounded(field.Frame, S(6), p.Field);
         canvas.StrokeRounded(field.Frame, S(6), focused ? S(2) : Math.Max(1, S(1)), border);
 
         (int left, int right, _) = Insets(field);
-        Rgb muted = enabled ? p.MutedForeground : p.MutedForeground.Over(p.Background, 0.5);
+        Rgb muted = enabled ? p.MutedForeground : p.MutedForeground.Over(p.Field, 0.5);
         if (field.Prefix is { } prefix)
         {
             RECT text = field.Frame;
@@ -70,8 +70,8 @@ internal static unsafe class FieldPainter
     public static LRESULT ColorEdit(HDC dc, bool enabled, Palette p)
     {
         PInvoke.SetTextColor(dc, (COLORREF)(enabled ? p.Foreground : p.MutedForeground).ColorRef);
-        PInvoke.SetBkColor(dc, (COLORREF)p.Background.ColorRef);
-        PInvoke.SetDCBrushColor(dc, (COLORREF)p.Background.ColorRef);
+        PInvoke.SetBkColor(dc, (COLORREF)p.Field.ColorRef);
+        PInvoke.SetDCBrushColor(dc, (COLORREF)p.Field.ColorRef);
         return (LRESULT)(nint)PInvoke.GetStockObject(GET_STOCK_OBJECT_FLAGS.DC_BRUSH).Value;
     }
 

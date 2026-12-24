@@ -200,7 +200,7 @@ internal sealed unsafe class PopupMenu : Window
         int corners = (int)DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUNDSMALL;
         if (PInvoke.DwmSetWindowAttribute(Handle, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(int)).Succeeded)
         {
-            uint border = _palette.Border.ColorRef;
+            uint border = _palette.Input.ColorRef;
             PInvoke.DwmSetWindowAttribute(Handle, DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR, &border, sizeof(uint));
         }
         else
@@ -424,7 +424,7 @@ internal sealed unsafe class PopupMenu : Window
                 return (LRESULT)1;
 
             case WM_CTLCOLORLISTBOX:
-                PInvoke.SetDCBrushColor((HDC)(nint)wParam.Value, (COLORREF)_palette.Background.ColorRef);
+                PInvoke.SetDCBrushColor((HDC)(nint)wParam.Value, (COLORREF)_palette.Card.ColorRef);
                 return (LRESULT)(nint)PInvoke.GetStockObject(GET_STOCK_OBJECT_FLAGS.DC_BRUSH).Value;
 
             case PInvoke.WM_ERASEBKGND:
@@ -449,15 +449,15 @@ internal sealed unsafe class PopupMenu : Window
         PInvoke.GetClientRect(Handle, out RECT client);
         using (var canvas = new Canvas(dc))
         {
-            canvas.Fill(client, _palette.Background);
+            canvas.Fill(client, _palette.Card);
             if (_ownBorder)
             {
                 float r = client.right - 0.5f;
                 float b = client.bottom - 0.5f;
-                canvas.Line(0.5f, 0.5f, r, 0.5f, 1, _palette.Border);
-                canvas.Line(r, 0.5f, r, b, 1, _palette.Border);
-                canvas.Line(r, b, 0.5f, b, 1, _palette.Border);
-                canvas.Line(0.5f, b, 0.5f, 0.5f, 1, _palette.Border);
+                canvas.Line(0.5f, 0.5f, r, 0.5f, 1, _palette.Input);
+                canvas.Line(r, 0.5f, r, b, 1, _palette.Input);
+                canvas.Line(r, b, 0.5f, b, 1, _palette.Input);
+                canvas.Line(0.5f, b, 0.5f, 0.5f, 1, _palette.Input);
             }
         }
 
@@ -498,7 +498,7 @@ internal sealed unsafe class PopupMenu : Window
     private void PaintItem(ref Canvas canvas, MenuItem entry, RECT rect, bool highlighted)
     {
         Palette p = _palette;
-        canvas.Fill(rect, p.Background);
+        canvas.Fill(rect, p.Card);
         if (entry.SeparatorAbove)
         {
             float line = rect.top + S(SeparatorHeight) / 2f;
@@ -511,7 +511,7 @@ internal sealed unsafe class PopupMenu : Window
             canvas.FillRounded(rect, S(4), p.Muted);
         }
 
-        Rgb ink = entry.Enabled ? p.Foreground : p.Foreground.Over(p.Background, 0.5);
+        Rgb ink = entry.Enabled ? p.Foreground : p.Foreground.Over(p.Card, 0.5);
         if (entry.Checked)
         {
             float cx = rect.left + S(16);

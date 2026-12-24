@@ -393,6 +393,8 @@ internal sealed unsafe partial class MainWindow : Window
         _creatingPage = null;
         _tabAutoClicker = AddButton(ButtonKind.Segment, () => Strings.TabAutoClicker);
         _tabMacro = AddButton(ButtonKind.Segment, () => Strings.TabMacro);
+        _tabAutoClicker.Icon = ButtonIcon.Pointer;
+        _tabMacro.Icon = ButtonIcon.Steps;
         _ = new SegmentGroup(_tabAutoClicker, _tabMacro);
 
         _creatingPage = Page.AutoClicker;
@@ -863,10 +865,10 @@ internal sealed unsafe partial class MainWindow : Window
             SetEnabled(button.Hwnd, enabled);
         }
 
-        UpdateRunButton(_start, _session is not null);
-        UpdateRunButton(_record, _recording is not null);
+        UpdateRunButton(_start, _session is not null, ButtonIcon.Play);
+        UpdateRunButton(_record, _recording is not null, ButtonIcon.Record);
         _play.Kind = _editorPage is not null && _macroSession is null ? ButtonKind.Outline : ButtonKind.Primary;
-        UpdateRunButton(_play, _macroSession is not null);
+        UpdateRunButton(_play, _macroSession is not null, ButtonIcon.Play);
 
         // Settings covers the tabs, which would hide a run's Stop button behind it. A run stays on its page, too.
         _titleBar?.SetEnabled(TitleButtons.Settings, idle);
@@ -876,8 +878,9 @@ internal sealed unsafe partial class MainWindow : Window
     }
 
     /// <summary>A run button says and shows what it does now: start, or stop its own run.</summary>
-    private static void UpdateRunButton(OwnerButton button, bool running)
+    private static void UpdateRunButton(OwnerButton button, bool running, ButtonIcon start)
     {
+        button.Icon = running ? ButtonIcon.Stop : start;
         button.Danger = running;
         button.Relabel();
     }
@@ -978,21 +981,21 @@ internal sealed unsafe partial class MainWindow : Window
         RedrawAll();
     }
 
-    /// <summary>Names the view in front in the title bar: Settings, the editor with its macro, or Precisio.</summary>
+    /// <summary>Names the view in front in the title bar: Settings, the macro in the editor, or Precisio.</summary>
     private void UpdateTitle()
     {
         EditorPage? editor = _settingsPage is null ? _editorPage : null;
         _titleBar!.Title = _settingsPage is not null ? Strings.TitleSettings
-            : editor is not null ? Strings.EditorTitle
+            : editor is not null ? _document.FileName ?? Strings.MacroUntitled
             : Strings.AppTitle;
-        _titleBar.Detail = editor is not null ? _document.FileName ?? Strings.MacroUntitled : null;
+        _titleBar.Separated = _settingsPage is not null;
         _titleBar.Unsaved = editor is not null && _document.IsDirty;
         _titleBar.ShowBack = editor is not null;
         _titleBar.Invalidate();
         if (editor is not null)
         {
             // Screen readers hear the page's window text on the way into it; the dot is only for the eye.
-            PInvoke.SetWindowText(editor.Handle, Strings.EditorTitle + ": " + _titleBar.Detail
+            PInvoke.SetWindowText(editor.Handle, Strings.EditorTitle + ": " + _titleBar.Title
                 + (_document.IsDirty ? ", " + Strings.EditorUnsaved : string.Empty));
         }
     }
