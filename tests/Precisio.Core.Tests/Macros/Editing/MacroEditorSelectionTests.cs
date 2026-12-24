@@ -373,4 +373,107 @@ public class MacroEditorSelectionTests
         several.CanUnwrap.Should().BeFalse();
         several.Unwrap().Should().BeFalse();
     }
+
+    [Fact]
+    public void ClearSelection_selects_nothing_and_is_not_an_edit()
+    {
+        MacroEditor editor = EditorAt(Sample(), 1);
+
+        editor.ClearSelection();
+
+        editor.Selected.Should().Be(-1);
+        Range(editor).Should().Be((-1, -1));
+        editor.SelectedCount.Should().Be(0);
+        editor.IsSeveral.Should().BeFalse();
+        editor.CanUndo.Should().BeFalse();
+        editor.Steps.Should().Equal(Sample());
+    }
+
+    [Fact]
+    public void Commands_on_steps_do_nothing_without_a_selection()
+    {
+        MacroEditor editor = EditorAt(Sample(), 1);
+        editor.ClearSelection();
+
+        editor.Delete().Should().BeFalse();
+        editor.Duplicate().Should().BeFalse();
+        editor.MoveUp().Should().BeFalse();
+        editor.MoveDown().Should().BeFalse();
+        editor.MoveTo(0).Should().BeFalse();
+        editor.Extend(1).Should().BeFalse();
+        editor.SetFolded(true).Should().BeFalse();
+        editor.Wrap(RepeatTwice).Should().BeFalse();
+        editor.Unwrap().Should().BeFalse();
+        editor.Replace(Wait(9)).Should().BeFalse();
+
+        editor.Steps.Should().Equal(Sample());
+        editor.CanUndo.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Add_without_a_selection_goes_to_the_end()
+    {
+        MacroEditor editor = EditorAt(Sample(), 2);
+        editor.ClearSelection();
+
+        editor.Add(Wait(5)).Should().BeTrue();
+
+        editor.Steps.Should().Equal([.. Sample(), Wait(5)]);
+        editor.Selected.Should().Be(7, "the new step is selected");
+    }
+
+    [Fact]
+    public void A_recording_without_a_selection_goes_to_the_end()
+    {
+        MacroEditor editor = EditorAt(Sample(), 0);
+        editor.ClearSelection();
+
+        editor.AddRange([Wait(5), Press(Keys.A)]).Should().BeTrue();
+
+        editor.Steps.Should().Equal([.. Sample(), Wait(5), Press(Keys.A)]);
+        Range(editor).Should().Be((7, 8));
+    }
+
+    [Fact]
+    public void Undoing_an_add_made_without_a_selection_selects_nothing_again()
+    {
+        MacroEditor editor = EditorAt(Sample(), 0);
+        editor.ClearSelection();
+        editor.Add(Wait(5));
+
+        editor.Undo().Should().BeTrue();
+
+        editor.Selected.Should().Be(-1);
+        editor.Steps.Should().Equal(Sample());
+    }
+
+    [Fact]
+    public void Rows_are_built_once_per_change()
+    {
+        MacroEditor editor = EditorAt(Sample(), 0);
+        IReadOnlyList<StepRow> rows = editor.Rows;
+
+        editor.Select(2);
+        editor.ClearSelection();
+        editor.Rows.Should().BeSameAs(rows, "selecting changes no row");
+
+        editor.Add(Wait(5));
+        editor.Rows.Should().NotBeSameAs(rows);
+        editor.Rows.Should().BeSameAs(editor.Rows);
+    }
+
+    [Fact]
+    public void ReleaseRows_keeps_the_selection_and_the_folds()
+    {
+        MacroEditor editor = EditorAt(Sample(), 1);
+        editor.SetFolded(true);
+        IReadOnlyList<StepRow> rows = editor.Rows;
+
+        editor.ReleaseRows();
+
+        editor.Selected.Should().Be(1);
+        editor.Rows.Should().NotBeSameAs(rows, "they were let go");
+        editor.Rows.Should().Equal(rows);
+        editor.Rows[1].IsFolded.Should().BeTrue();
+    }
 }

@@ -31,6 +31,14 @@ internal enum ButtonKind
     /// <summary>No fill or border; red text when <see cref="OwnerButton.Danger"/> (Hapus).</summary>
     Ghost,
     Outline,
+
+    /// <summary>
+    /// ▾ at the right end of a <see cref="KeyCaptureField"/>, inside the same frame: opens the list of every key.
+    /// </summary>
+    KeyList,
+
+    /// <summary>✕: closes the panel it is in.</summary>
+    Dismiss,
 }
 
 /// <summary>A native BUTTON with <c>BS_OWNERDRAW</c>: Windows handles focus, keys and accessibility; we paint it.</summary>
@@ -52,7 +60,7 @@ internal sealed unsafe class OwnerButton
 
     public int Id { get; }
 
-    public ButtonKind Kind { get; }
+    public ButtonKind Kind { get; set; }
 
     /// <summary>The hover colour and the check mark on their way.</summary>
     public ButtonMotion Motion { get; }
@@ -73,6 +81,12 @@ internal sealed unsafe class OwnerButton
 
     /// <summary>Keyboard shortcut shown after the label, such as "F6".</summary>
     public string? Hint { get; set; }
+
+    /// <summary>
+    /// For a <see cref="ButtonKind.KeyList"/>: the key field it ends. While the field has the focus, its ring goes round
+    /// both.
+    /// </summary>
+    public HWND Beside { get; init; }
 
     /// <summary>Selected tab, chosen radio or ticked checkbox. Setting it repaints the button and tells screen readers.</summary>
     public bool Checked
@@ -137,6 +151,9 @@ internal sealed unsafe class TextField(HWND edit, int id, Enum field, Func<strin
 
     /// <summary>Text painted inside the frame before the value, such as "X".</summary>
     public string? Prefix { get; init; }
+
+    /// <summary>Less space around the value, for the narrow fields of the step panel.</summary>
+    public bool Compact { get; init; }
 
     /// <summary>
     /// The STATIC created right before the EDIT, never seen, where screen readers take the field's name from.

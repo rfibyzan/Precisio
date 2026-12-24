@@ -35,10 +35,15 @@ internal sealed unsafe class StepListView : Window
 
     /// <summary>
     /// The least width of a card, enough for what nearly every step says. Cards nested too deep for it do not shrink:
-    /// they run past the list's right edge, and the list scrolls sideways. In a window of the smallest size that starts
-    /// at the third level.
+    /// they run past the list's right edge, and the list scrolls sideways. That starts at the fourth level.
     /// </summary>
     private const int LeastCard = 248;
+
+    /// <summary>Left of the step numbers, and right of the cards while there is no scrollbar.</summary>
+    private const int SidePadding = 16;
+
+    /// <summary>Above the first row and below the last one; it scrolls with them.</summary>
+    private const int EndPadding = 12;
 
     /// <summary>Between the step number and the card; the fold mark sits in its middle.</summary>
     private const int NumberGap = 16;
@@ -53,6 +58,7 @@ internal sealed unsafe class StepListView : Window
 
     /// <summary>The colour of Windows's own dark scrollbars, not one of the design's.</summary>
     private static readonly Rgb DarkScrollbar = Rgb.Hex(0x171717);
+    private const nint UISF_HIDEFOCUS = 0x1;
     private const uint DLGC_WANTARROWS = 0x0001;
     private const uint DLGC_WANTALLKEYS = 0x0004;
     private const nuint MK_SHIFT = 0x0004;
@@ -62,8 +68,12 @@ internal sealed unsafe class StepListView : Window
     private readonly Action _selectionChanged;
     private readonly Action<int, int> _openMenu;
     private readonly Action<int> _drop;
+    private readonly Action<ClickPoint?> _released;
 
-    /// <summary>The row the left button went down on, while it is down; -1 otherwise.</summary>
+    private Press _press;
+    private ClickPoint _pressPoint;
+
+    /// <summary>The row a drag would start from, while the left button is down on it; -1 otherwise.</summary>
     private int _pressRow = -1;
     private int _pressX;
     private int _pressY;
@@ -78,8 +88,11 @@ internal sealed unsafe class StepListView : Window
     private Fonts _fonts;
     private uint _dpi;
 
-    /// <summary>Top of each row in physical pixels, plus the total height at the end.</summary>
+    /// <summary>Top of each row in physical pixels, plus where the row after the last would start.</summary>
     private int[] _tops = [0];
+
+    /// <summary>The height of everything that scrolls.</summary>
+    private int _content;
     private int _scroll;
 
     /// <summary>How far the cards are scrolled sideways; the step numbers stay where they are.</summary>
@@ -88,7 +101,9 @@ internal sealed unsafe class StepListView : Window
     /// <summary>The row of the step playing now (or of the folded block that holds it), or -1.</summary>
     private int _playing = -1;
     private StepPath? _playingPath;
-    private int _numberWidth;
+
+    /// <summary>Where the step numbers end.</summary>
+    private int _numberRight;
 
     /// <summary>The deepest card in the list.</summary>
     private int _deepest;
@@ -97,26 +112,45 @@ internal sealed unsafe class StepListView : Window
     private int _fitRight;
 
     private StepListView(MacroEditor editor, Action selectionChanged, Action<int, int> openMenu, Action<int> drop,
-        Palette palette, Fonts fonts, uint dpi)
+        Action<ClickPoint?> released, Palette palette, Fonts fonts, uint dpi)
     {
         _editor = editor;
         _selectionChanged = selectionChanged;
         _openMenu = openMenu;
         _drop = drop;
+        _released = released;
         _palette = palette;
         _fonts = fonts;
         _dpi = dpi;
         MeasureRows();
     }
 
+    /// <summary>What a mouse button is doing in the list.</summary>
+    private enum Press
+    {
+        None,
+        Left,
+        Right,
+
+        /// <summary>The right button was released and its menu is open.</summary>
+        Menu,
+    }
+
+    /// <summary>Whether a mouse button is down on a row, or the row menu it opened is still open.</summary>
+    public bool IsPressed => _press != Press.None;
+
     public static void Register() => RegisterClass(ClassName, ArrowCursor);
 
     /// <param name="openMenu">Opens the row menu with its corner at a screen point (right-click, Shift+F10, Menu key).</param>
     /// <param name="drop">Moves the selection to the line above a row, as <see cref="MacroEditor.MoveTo"/>.</param>
+    /// <param name="released">
+    /// Called when <see cref="IsPressed"/> ends, with where and when the left button went down if it was a click: the
+    /// next click may make it a double click.
+    /// </param>
     public static StepListView Create(HWND parent, MacroEditor editor, Action selectionChanged, Action<int, int> openMenu,
-        Action<int> drop, Palette palette, Fonts fonts, uint dpi)
+        Action<int> drop, Action<ClickPoint?> released, Palette palette, Fonts fonts, uint dpi)
     {
-        var view = new StepListView(editor, selectionChanged, openMenu, drop, palette, fonts, dpi);
+        var view = new StepListView(editor, selectionChanged, openMenu, drop, released, palette, fonts, dpi);
         view.Create(ClassName, Strings.EditorSteps,
             WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL
                 | WINDOW_STYLE.WS_HSCROLL,
@@ -172,7 +206,7 @@ internal sealed unsafe class StepListView : Window
     {
         IReadOnlyList<StepRow> rows = _editor.Rows;
         _tops = new int[rows.Count + 1];
-        int y = 0;
+        int y = S(EndPadding);
         _deepest = 0;
         for (int i = 0; i < rows.Count; i++)
         {
@@ -182,16 +216,19 @@ internal sealed unsafe class StepListView : Window
         }
 
         _tops[rows.Count] = y;
+        _content = y - S(RowGap) + S(EndPadding);
+
         // Digits are tabular, so the step count is the widest number; 2 px keeps DrawText from cutting it.
-        _numberWidth = Math.Max(S(16), MeasureSmall(StepText.Group(MacroSummary.CountSteps(_editor.Steps))) + S(2));
+        _numberRight = S(SidePadding)
+            + Math.Max(S(16), MeasureSmall(StepText.Group(MacroSummary.CountSteps(_editor.Steps))) + S(2));
         MeasureCards();
     }
 
     private void MeasureCards()
     {
         PInvoke.GetClientRect(Handle, out RECT client);
-        bool scrolls = _tops[^1] > client.bottom;
-        _fitRight = client.right - (scrolls ? S(6) : 0); // Clear of the scrollbar.
+        bool scrolls = _content > client.bottom;
+        _fitRight = client.right - S(scrolls ? RowGap : SidePadding); // Clear of the scrollbar.
     }
 
     /// <summary>The left edge of the cards at a level, where it is on screen now.</summary>
@@ -199,10 +236,10 @@ internal sealed unsafe class StepListView : Window
 
     private int CardRight(int depth) => Math.Max(_fitRight - _scrollX, CardLeft(depth) + S(LeastCard));
 
-    private int FirstCard => _numberWidth + S(NumberGap);
+    private int FirstCard => _numberRight + S(NumberGap);
 
     /// <summary>The step numbers' column, which the cards slide under.</summary>
-    private int NumbersRight => _numberWidth + S(NumberGap / 4);
+    private int NumbersRight => _numberRight + S(NumberGap / 4);
 
     /// <summary>
     /// A row's card. A block's closing label stands where the block's steps do, and ends with the block's own card.
@@ -253,6 +290,10 @@ internal sealed unsafe class StepListView : Window
                 PInvoke.InvalidateRect(Handle, (RECT*)null, false);
                 return default;
 
+            case PInvoke.WM_UPDATEUISTATE:
+                PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+                break;
+
             case PInvoke.WM_SIZE:
                 MeasureCards();
                 EnsureVisible(_editor.Selected);
@@ -260,49 +301,21 @@ internal sealed unsafe class StepListView : Window
                 PInvoke.InvalidateRect(Handle, (RECT*)null, false);
                 return default;
 
-            case PInvoke.WM_LBUTTONDOWN:
-                // The row under the mouse, before SetFocus: taking the focus from a panel field applies it, and
-                // that refresh scrolls back to the step it changed.
-                int hit = RowAt((short)((lParam.Value >> 16) & 0xFFFF) + _scroll);
-                PInvoke.SetFocus(Handle);
-                if (hit >= 0 && hit < _editor.Rows.Count)
-                {
-                    if (OnFoldMark(hit, (short)(lParam.Value & 0xFFFF)))
-                    {
-                        ToggleFold(hit);
-                    }
-                    else if ((wParam.Value & MK_SHIFT) != 0)
-                    {
-                        ExtendTo(hit);
-                    }
-                    else
-                    {
-                        // Pressing a row may start a drag. Inside a selection of several steps the selection stays,
-                        // so all of it can be dragged; a plain click selects the row on release.
-                        _selectOnRelease = _editor.IsSeveral && hit >= _editor.SelectionStart && hit <= _editor.SelectionEnd;
-                        if (!_selectOnRelease)
-                        {
-                            SelectRow(hit);
-                        }
-
-                        _pressRow = hit;
-                        _pressX = (short)(lParam.Value & 0xFFFF);
-                        _pressY = (short)((lParam.Value >> 16) & 0xFFFF);
-                        PInvoke.SetCapture(Handle);
-                    }
-                }
-
+            case PInvoke.WM_LBUTTONDOWN when _press == Press.None:
+                OnLeftDown((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF),
+                    (wParam.Value & MK_SHIFT) != 0);
                 return default;
 
             case PInvoke.WM_MOUSEMOVE when _pressRow >= 0:
                 OnDragMove((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
                 return default;
 
-            case PInvoke.WM_LBUTTONUP when _pressRow >= 0:
+            case PInvoke.WM_LBUTTONUP when _press == Press.Left:
                 int pressedRow = _pressRow;
-                bool selectOnRelease = _selectOnRelease && !_dragging;
-                int drop = _dragging ? _dropRow : -1;
-                EndDrag(); // Releases the capture first: the drop may open nothing, but it must not find it held.
+                bool dragged = _dragging;
+                bool selectOnRelease = _selectOnRelease && !dragged;
+                int drop = dragged ? _dropRow : -1;
+                EndPress(); // Releases the capture first: the drop may open nothing, but it must not find it held.
                 if (drop >= 0)
                 {
                     _drop(drop);
@@ -312,15 +325,18 @@ internal sealed unsafe class StepListView : Window
                     SelectRow(pressedRow);
                 }
 
+                _released(dragged ? null : _pressPoint);
                 return default;
 
-            case PInvoke.WM_CAPTURECHANGED when _pressRow >= 0:
-                // Another window took the mouse (a menu, Alt+Tab): the drag ends without a drop.
-                EndDrag();
+            case PInvoke.WM_CAPTURECHANGED when _press is Press.Left or Press.Right:
+                // Another window took the mouse (Alt+Tab): a drag ends without a drop.
+                EndPress();
+                _released(null);
                 return default;
 
             case PInvoke.WM_KEYDOWN when _dragging && wParam.Value == 0x1B: // Esc
-                EndDrag();
+                EndPress();
+                _released(null);
                 return default;
 
             case PInvoke.WM_TIMER when wParam.Value == DragScrollTimer:
@@ -336,10 +352,12 @@ internal sealed unsafe class StepListView : Window
 
                 return default;
 
-            case PInvoke.WM_RBUTTONDOWN:
+            case PInvoke.WM_RBUTTONDOWN when _press == Press.None:
                 // A right-click inside the selection keeps it, so the menu acts on all of it.
                 int pressed = RowAt((short)((lParam.Value >> 16) & 0xFFFF) + _scroll);
                 PInvoke.SetFocus(Handle);
+                _press = Press.Right;
+                PInvoke.SetCapture(Handle);
                 if (pressed >= 0 && pressed < _editor.Rows.Count
                     && (pressed < _editor.SelectionStart || pressed > _editor.SelectionEnd))
                 {
@@ -348,16 +366,28 @@ internal sealed unsafe class StepListView : Window
 
                 return default;
 
-            case PInvoke.WM_CONTEXTMENU when _editor.Selected >= 0:
-                // From the keyboard the point is (-1, -1): open the menu under the active row instead.
-                if (lParam.Value == -1 || (uint)lParam.Value == 0xFFFFFFFF)
+            case PInvoke.WM_RBUTTONUP when _press == Press.Right:
+                var corner = new System.Drawing.Point((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
+                bool inside = corner.X >= 0 && corner.X < ClientWidth() && corner.Y >= 0 && corner.Y < ClientHeight();
+                _press = Press.Menu;
+                PInvoke.ReleaseCapture();
+                if (inside && _editor.Selected >= 0)
+                {
+                    PInvoke.ClientToScreen(Handle, ref corner);
+                    _openMenu(corner.X, corner.Y);
+                }
+
+                _press = Press.None;
+                _released(null);
+                return default;
+
+            case PInvoke.WM_CONTEXTMENU:
+                // Only from the keyboard (Shift+F10, the menu key), where the point is (-1, -1): the menu opens under
+                // the active row. The right button opens its own when it is released.
+                if ((int)lParam.Value == -1 && _editor.Selected >= 0)
                 {
                     (int x, int y) = RowAnchor(_editor.Selected);
                     _openMenu(x, y);
-                }
-                else
-                {
-                    _openMenu((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
                 }
 
                 return default;
@@ -397,6 +427,49 @@ internal sealed unsafe class StepListView : Window
         return base.OnMessage(message, wParam, lParam);
     }
 
+    private void OnLeftDown(int x, int y, bool shift)
+    {
+        // The row under the mouse, before SetFocus: taking the focus from a panel field applies it, and that refresh
+        // scrolls back to the step it changed.
+        int hit = RowAt(y + _scroll);
+        var screen = new System.Drawing.Point(x, y);
+        PInvoke.ClientToScreen(Handle, ref screen);
+        var point = new ClickPoint(screen.X, screen.Y, (uint)PInvoke.GetMessageTime());
+        PInvoke.SetFocus(Handle);
+        if (hit < 0 || hit >= _editor.Rows.Count)
+        {
+            return;
+        }
+
+        if (OnFoldMark(hit, x))
+        {
+            ToggleFold(hit);
+            return;
+        }
+
+        // Before the selection changes: the editor waits with opening the panel until the button is released, so the
+        // row under the mouse stays there and can be dragged.
+        _press = Press.Left;
+        _pressPoint = point;
+        PInvoke.SetCapture(Handle);
+        if (shift)
+        {
+            ExtendTo(hit);
+            return;
+        }
+
+        // Inside a selection of several steps the selection stays, so all of it can be dragged; a plain click selects
+        // the row on release.
+        _pressRow = hit;
+        _pressX = x;
+        _pressY = y;
+        _selectOnRelease = _editor.IsSeveral && hit >= _editor.SelectionStart && hit <= _editor.SelectionEnd;
+        if (!_selectOnRelease)
+        {
+            SelectRow(hit);
+        }
+    }
+
     private bool OnKey(ushort key)
     {
         int count = _editor.Rows.Count;
@@ -405,7 +478,7 @@ internal sealed unsafe class StepListView : Window
             return false;
         }
 
-        if (PInvoke.GetKeyState(0x10) < 0 && key is 0x26 or 0x28)
+        if (PInvoke.GetKeyState(0x10) < 0 && _editor.Selected >= 0 && key is 0x26 or 0x28)
         {
             // Shift+Up/Down: grow or shrink the selection by one step at its level.
             if (_editor.Extend(key == 0x26 ? -1 : 1))
@@ -426,25 +499,23 @@ internal sealed unsafe class StepListView : Window
             return true;
         }
 
-        int current = Math.Max(_editor.Selected, 0);
-        int page = Math.Max(1, ClientHeight() / S(StepRowHeight + RowGap));
-        int target = key switch
+        ListKey? direction = key switch
         {
-            0x26 => current - 1, // Up
-            0x28 => current + 1, // Down
-            0x24 => 0, // Home
-            0x23 => count - 1, // End
-            0x21 => current - page, // PageUp
-            0x22 => current + page, // PageDown
-            _ => int.MinValue,
+            0x26 => ListKey.Up,
+            0x28 => ListKey.Down,
+            0x24 => ListKey.Home,
+            0x23 => ListKey.End,
+            0x21 => ListKey.PageUp,
+            0x22 => ListKey.PageDown,
+            _ => null,
         };
 
-        if (target == int.MinValue)
+        if (direction is null)
         {
             return false;
         }
 
-        SelectRow(Math.Clamp(target, 0, count - 1));
+        SelectRow(ListNavigation.Target(direction.Value, _editor.Selected, count, ClientHeight() / S(StepRowHeight + RowGap)));
         return true;
     }
 
@@ -490,15 +561,24 @@ internal sealed unsafe class StepListView : Window
         }
     }
 
-    /// <summary>Selects <paramref name="row"/>'s block and folds or unfolds it; the macro does not change.</summary>
+    /// <summary>
+    /// Selects <paramref name="row"/>'s block and folds or unfolds it; the macro does not change. While nothing is
+    /// selected it stays that way, so looking into blocks does not open the panel.
+    /// </summary>
     public void ToggleFold(int row)
     {
+        bool nothing = _editor.Selected < 0;
         if (row != _editor.Selected)
         {
             _editor.Select(row);
         }
 
         _editor.SetFolded(!_editor.Rows[_editor.Selected].IsFolded);
+        if (nothing)
+        {
+            _editor.ClearSelection();
+        }
+
         FoldChanged();
     }
 
@@ -542,7 +622,7 @@ internal sealed unsafe class StepListView : Window
     /// <summary>The line nearest to <paramref name="y"/> (client coordinates): above the row, or below it past its middle.</summary>
     private void UpdateDrop(int y)
     {
-        int content = Math.Clamp(y + _scroll, 0, _tops[^1]);
+        int content = Math.Clamp(y + _scroll, _tops[0], _tops[^1]);
         int count = _editor.Rows.Count;
         int found = Array.BinarySearch(_tops, 0, count + 1, content);
         int row = Math.Max(0, found >= 0 ? found : ~found - 1);
@@ -554,9 +634,11 @@ internal sealed unsafe class StepListView : Window
         }
     }
 
-    private void EndDrag()
+    /// <summary>The button is up, or the press was cut short. Marked before the capture goes, which sends a message.</summary>
+    private void EndPress()
     {
         bool dragging = _dragging;
+        _press = Press.None;
         _pressRow = -1;
         _dragging = false;
         _selectOnRelease = false;
@@ -579,7 +661,7 @@ internal sealed unsafe class StepListView : Window
         IReadOnlyList<StepRow> rows = _editor.Rows;
         int depth = _dropRow >= rows.Count ? 0 : rows[_dropRow].IsBlockEnd ? rows[_dropRow].Depth + 1 : rows[_dropRow].Depth;
         int thickness = Math.Max(2, S(2));
-        int top = Math.Max(0, _tops[_dropRow] - ((S(RowGap) + thickness) / 2) - _scroll); // Above the first row there is no gap.
+        int top = Math.Max(0, _tops[_dropRow] - ((S(RowGap) + thickness) / 2) - _scroll); // Never above the list's edge.
         RECT line = new() { left = CardLeft(depth), top = top, right = CardRight(depth), bottom = top + thickness };
         canvas.FillRounded(line, thickness / 2, _palette.Primary);
     }
@@ -638,7 +720,7 @@ internal sealed unsafe class StepListView : Window
         };
     }
 
-    private void ScrollTo(int y) => Scroll(ref _scroll, y, _tops[^1] - ClientHeight());
+    private void ScrollTo(int y) => Scroll(ref _scroll, y, _content - ClientHeight());
 
     private void ScrollSideways(int x) => Scroll(ref _scrollX, x, ContentWidth() - ClientWidth());
 
@@ -682,14 +764,17 @@ internal sealed unsafe class StepListView : Window
         }
         else if (height > 0) // Otherwise not laid out yet; WM_SIZE brings the selection into view.
         {
-            ScrollTo(ListScroll.Reveal(_scroll, height, _tops[row], _tops[row + 1] - S(RowGap)));
+            // With the gap around the card, or all the space at an end of the list.
+            int start = row == 0 ? 0 : _tops[row] - S(RowGap);
+            int end = row == _editor.Rows.Count - 1 ? _content : _tops[row + 1];
+            ScrollTo(ListScroll.Reveal(_scroll, height, start, end));
         }
     }
 
     /// <summary>Windows hides a scrollbar whose content fits, which resizes the list and measures it again.</summary>
     private void UpdateScrollbars()
     {
-        UpdateScrollbar(SCROLLBAR_CONSTANTS.SB_VERT, _tops[^1], ClientHeight(), _scroll);
+        UpdateScrollbar(SCROLLBAR_CONSTANTS.SB_VERT, _content, ClientHeight(), _scroll);
         UpdateScrollbar(SCROLLBAR_CONSTANTS.SB_HORZ, ContentWidth(), ClientWidth(), _scrollX);
     }
 
@@ -841,13 +926,13 @@ internal sealed unsafe class StepListView : Window
         {
             canvas.Fill(client, _palette.Background);
             IReadOnlyList<StepRow> rows = _editor.Rows;
+            bool focused = PInvoke.GetFocus() == Handle;
             if (rows.Count == 0)
             {
-                PaintEmpty(ref canvas, width);
+                PaintEmpty(ref canvas, width, height);
             }
             else
             {
-                bool focused = PInvoke.GetFocus() == Handle;
                 bool several = _editor.IsSeveral;
                 int first = LastRowStartingAtOrAbove(_scroll);
                 for (int i = first; i < rows.Count && _tops[i] - _scroll < paint.rcPaint.bottom; i++)
@@ -867,6 +952,12 @@ internal sealed unsafe class StepListView : Window
 
                 PaintNumbers(ref canvas, first, paint.rcPaint.bottom, height);
             }
+
+            if (focused && _editor.Selected < 0 && ShowsFocus())
+            {
+                // No card to put the focus ring on: it goes round the list.
+                canvas.StrokeRounded(client, 0, S(2), _palette.Ring);
+            }
         }
         finally
         {
@@ -879,6 +970,9 @@ internal sealed unsafe class StepListView : Window
         PInvoke.DeleteDC(dc);
         PInvoke.EndPaint(Handle, &paint);
     }
+
+    /// <summary>Whether Windows shows where the keyboard focus is: from the first Tab or arrow key on.</summary>
+    private bool ShowsFocus() => (PInvoke.SendMessage(Handle, PInvoke.WM_QUERYUISTATE, 0, 0).Value & UISF_HIDEFOCUS) == 0;
 
     /// <summary>
     /// The step numbers, over the cards: they stay when the list is scrolled sideways, with a line where the cards go
@@ -899,7 +993,7 @@ internal sealed unsafe class StepListView : Window
             if (!rows[i].IsBlockEnd)
             {
                 int top = _tops[i] - _scroll;
-                RECT number = new() { top = top, right = _numberWidth, bottom = top + S(StepRowHeight) };
+                RECT number = new() { top = top, right = _numberRight, bottom = top + S(StepRowHeight) };
                 canvas.Label(StepText.Group(rows[i].Number), number, _fonts.Small, _palette.MutedForeground, DRAW_TEXT_FORMAT.DT_RIGHT);
             }
         }
@@ -911,12 +1005,16 @@ internal sealed unsafe class StepListView : Window
         return index >= 0 ? index : Math.Max(0, ~index - 1);
     }
 
-    private void PaintEmpty(ref Canvas canvas, int width)
+    /// <summary>A title and how to begin, in the middle of the list.</summary>
+    private void PaintEmpty(ref Canvas canvas, int width, int height)
     {
         Palette p = _palette;
-        RECT title = new() { left = S(8), top = S(52), right = width - S(8), bottom = S(52) + S(20) };
+        int side = S(48);
+        int helpHeight = canvas.MeasureHeight(EmptyHelp, _fonts.Small, width - (2 * side));
+        int top = Math.Max(0, (height - S(20) - S(4) - helpHeight) / 2);
+        RECT title = new() { left = side, top = top, right = width - side, bottom = top + S(20) };
         canvas.Label(Strings.EditorEmptyTitle, title, _fonts.BodyStrong, p.Foreground, DRAW_TEXT_FORMAT.DT_CENTER);
-        RECT help = new() { left = S(24), top = title.bottom + S(4), right = width - S(24), bottom = title.bottom + S(60) };
+        RECT help = title with { top = title.bottom + S(4), bottom = title.bottom + S(4) + helpHeight };
         canvas.Text(EmptyHelp, help, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_WORDBREAK);
     }
 

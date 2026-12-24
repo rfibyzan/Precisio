@@ -195,10 +195,15 @@ internal static class StepText
         _ => Strings.StepKindHoldWhile,
     };
 
-    /// <summary>"7 langkah · total 12 dtk", or "7 langkah · terus".</summary>
+    /// <summary>"7 langkah · total 12 dtk", "7 langkah · terus", or "0 langkah".</summary>
     public static string Summary(StepList steps)
     {
         long stepCount = MacroSummary.CountSteps(steps);
+        if (stepCount == 0)
+        {
+            return Steps(0);
+        }
+
         string count = Group(stepCount);
         return MacroAnalyzer.TotalDurationUs(steps) is { } total
             ? Format(Plural.Pick(stepCount, Strings.EditorSummaryOne, Strings.EditorSummary), count, Duration(total))

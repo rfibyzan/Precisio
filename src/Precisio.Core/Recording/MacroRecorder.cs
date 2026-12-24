@@ -29,6 +29,7 @@ public sealed class MacroRecorder
     private const int SpaceKey = 0x20;
     private const int EnterKey = 0x0D;
     private const int MenuKey = 0x5D;
+    private const int F4Key = 0x73;
 
     private readonly long _start;
     private readonly long _ticksPerSecond;
@@ -50,6 +51,10 @@ public sealed class MacroRecorder
 
     /// <summary>Index of the last press that opens a context menu (right button, Menu key), or -1.</summary>
     private int _lastMenuPress = -1;
+
+    /// <summary>Index of the last time Alt went down, and of the Alt of the last Alt+F4, or -1.</summary>
+    private int _lastAlt = -1;
+    private int _lastCloseShortcut = -1;
 
     /// <param name="startTimestamp">When recording began, in the events' clock.</param>
     /// <param name="ticksPerSecond">The frequency of that clock (<c>Stopwatch.Frequency</c>).</param>
@@ -92,6 +97,7 @@ public sealed class MacroRecorder
             return;
         }
 
+        bool altHeld = _keys.Any(IsAlt);
         Commit(e);
         for (long left = gap; left > 0; left -= MacroStep.MaxDurationUs)
         {
@@ -106,6 +112,14 @@ public sealed class MacroRecorder
         {
             _lastMenuPress = _steps.Count;
         }
+        else if (e.Kind == RecordedKind.KeyDown && IsAlt((ushort)e.Data) && !altHeld)
+        {
+            _lastAlt = _steps.Count; // Held down it repeats; the first one counts.
+        }
+        else if (e.Kind == RecordedKind.KeyDown && e.Data == F4Key && altHeld)
+        {
+            _lastCloseShortcut = _lastAlt;
+        }
 
         _steps.AddRange(actions);
         _lastUs = at;
@@ -119,6 +133,7 @@ public sealed class MacroRecorder
         {
             RecordingCut.MenuOpen when _lastMenuPress >= 0 => _lastMenuPress,
             RecordingCut.MenuOpen or RecordingCut.LastPress when _lastPress >= 0 => _lastPress,
+            RecordingCut.WindowClose when Math.Max(_lastPress, _lastCloseShortcut) is >= 0 and var close => close,
             _ => _steps.Count,
         };
         while (count > 0 && _steps[count - 1] is WaitStep)
@@ -202,6 +217,8 @@ public sealed class MacroRecorder
         RecordedKind.KeyDown => e.Data is SpaceKey or EnterKey,
         _ => false,
     };
+
+    private static bool IsAlt(ushort key) => key is 0x12 or 0xA4 or 0xA5;
 
     private static bool OpensMenu(RecordedEvent e) => e.Kind switch
     {

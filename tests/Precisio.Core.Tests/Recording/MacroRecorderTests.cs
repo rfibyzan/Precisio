@@ -14,6 +14,8 @@ public class MacroRecorderTests
     private const long Start = 5_000_000;
 
     private static readonly Key Space = new(0x20);
+    private static readonly Key LeftAlt = new(0xA4);
+    private static readonly Key F4 = new(0x73);
 
     private static MacroRecorder Recorder() => new(Start, ticksPerSecond: 1_000_000);
 
@@ -200,6 +202,39 @@ public class MacroRecorderTests
 
         recorder.Finish(RecordingCut.LastPress)
             .Should().Equal(Wait(1), Down(Keys.A), Wait(1), Up(Keys.A), Wait(1), Move(At(9, 9)));
+    }
+
+    [Fact]
+    public void Closing_the_window_with_the_mouse_drops_the_click_on_its_button()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Key(T(1), LeftAlt, down: true));
+        recorder.Add(RecordedEvent.Key(T(2), LeftAlt, down: false));
+        recorder.Add(RecordedEvent.Button(T(3), MouseButton.Left, down: true, At(9, 9)));
+        recorder.Add(RecordedEvent.Button(T(4), MouseButton.Left, down: false, At(9, 9)));
+
+        recorder.Finish(RecordingCut.WindowClose).Should().Equal(Wait(1), Down(LeftAlt), Wait(1), Up(LeftAlt));
+    }
+
+    [Fact]
+    public void Closing_the_window_with_Alt_F4_drops_only_that_shortcut()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Button(T(1), MouseButton.Left, down: true, At(9, 9)));
+        recorder.Add(RecordedEvent.Button(T(2), MouseButton.Left, down: false, At(9, 9)));
+        recorder.Add(RecordedEvent.Key(T(3), LeftAlt, down: true));
+        recorder.Add(RecordedEvent.Key(T(4), F4, down: true));
+
+        recorder.Finish(RecordingCut.WindowClose).Count.Should().Be(4, "the click before the shortcut stays");
+    }
+
+    [Fact]
+    public void Closing_the_window_without_any_such_press_keeps_the_whole_recording()
+    {
+        MacroRecorder recorder = Recorder();
+        recorder.Add(RecordedEvent.Key(T(1), Keys.A, down: true));
+
+        recorder.Finish(RecordingCut.WindowClose).Should().Equal(Wait(1), Down(Keys.A));
     }
 
     [Fact]

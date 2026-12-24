@@ -10,7 +10,8 @@ namespace Precisio.App.Ui;
 /// <summary>
 /// A field that records a key or a combination: click it (or press Space or Enter on it), press the keys, and the
 /// chord is set once they are all released. Then it stops listening until it is clicked again. Tab and Esc keep their
-/// usual meaning. Knows nothing about macros, so the hotkey settings can reuse it.
+/// usual meaning. It draws the left part of its frame; the ▾ that lists every key draws the right end
+/// (<see cref="ListButton"/>).
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class KeyCaptureField : Window
@@ -60,6 +61,9 @@ internal sealed unsafe class KeyCaptureField : Window
 
     public HWND Hwnd => Handle;
 
+    /// <summary>The <see cref="ButtonKind.KeyList"/> at the field's right end, drawn again whenever the field is.</summary>
+    public HWND ListButton { get; set; }
+
     /// <summary>Whether the field is waiting for keys: from a click, Space, or Enter until one chord is recorded.</summary>
     public bool Capturing => _capturing;
 
@@ -73,7 +77,16 @@ internal sealed unsafe class KeyCaptureField : Window
             _capturing = false;
             _chord = value;
             UpdateName();
-            PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+            Redraw();
+        }
+    }
+
+    /// <summary>Stops waiting for keys, keeping the chord shown before.</summary>
+    public void CancelCapture()
+    {
+        if (_capturing)
+        {
+            EndCapture();
         }
     }
 
@@ -82,7 +95,14 @@ internal sealed unsafe class KeyCaptureField : Window
         _palette = palette;
         _fonts = fonts;
         _dpi = dpi;
-        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+        Redraw();
+    }
+
+    /// <summary>Names the field and repaints it in the language shown now.</summary>
+    public void Relabel()
+    {
+        UpdateName();
+        Redraw();
     }
 
     protected override LRESULT OnMessage(uint message, WPARAM wParam, LPARAM lParam)
@@ -107,7 +127,7 @@ internal sealed unsafe class KeyCaptureField : Window
                 return (LRESULT)(nint)(DLGC_WANTALLKEYS | DLGC_WANTCHARS);
 
             case PInvoke.WM_SETFOCUS:
-                PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+                Redraw();
                 return default;
 
             case PInvoke.WM_KILLFOCUS:
@@ -168,7 +188,7 @@ internal sealed unsafe class KeyCaptureField : Window
 
         _builder.Reset();
         _capturing = true;
-        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+        Redraw();
     }
 
     private void EndCapture()
@@ -176,19 +196,21 @@ internal sealed unsafe class KeyCaptureField : Window
         _builder.Reset();
         _capturing = false;
         UpdateName();
+        Redraw();
+    }
+
+    private void Redraw()
+    {
         PInvoke.InvalidateRect(Handle, (RECT*)null, false);
+        if (!ListButton.IsNull)
+        {
+            PInvoke.InvalidateRect(ListButton, (RECT*)null, false);
+        }
     }
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
     /// <summary>Screen readers read the window text: "Tombol atau kombinasi: Ctrl+S".</summary>
-    /// <summary>Names the field and repaints it in the language shown now.</summary>
-    public void Relabel()
-    {
-        UpdateName();
-        PInvoke.InvalidateRect(Handle, (RECT*)null, false);
-    }
-
     private void UpdateName() =>
         PInvoke.SetWindowText(Handle, _chord is null ? _label() : _label() + ": " + _chord);
 
@@ -224,29 +246,20 @@ internal sealed unsafe class KeyCaptureField : Window
         Palette p = _palette;
         bool focused = PInvoke.GetFocus() == Handle;
         canvas.Fill(client, p.Background);
-        float half = focused ? S(1) : Math.Max(1, S(1)) / 2f;
-        RECT frame = client;
-        frame.left += (int)half;
-        frame.top += (int)half;
-        frame.right -= (int)Math.Ceiling(half);
-        frame.bottom -= (int)Math.Ceiling(half);
+
+        // The frame goes on under the ▾, which draws its right end.
+        RECT frame = client with { right = client.right + S(8) };
         canvas.StrokeRounded(frame, S(6), focused ? S(2) : Math.Max(1, S(1)), focused ? p.Ring : p.ControlBorder);
 
-        int right = client.right - S(12);
+        RECT content = client with { left = client.left + S(10), right = client.right - S(6) };
         if (_capturing)
         {
-            int listeningWidth = canvas.MeasureWidth(Strings.KeyCaptureListening, _fonts.Small);
-            var listening = new RECT { left = right - listeningWidth, top = client.top, right = right, bottom = client.bottom };
-            canvas.Label(Strings.KeyCaptureListening, listening, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_RIGHT);
-            right = listening.left - S(8);
+            canvas.Label(Strings.KeyCaptureListening, content, _fonts.Body, p.MutedForeground);
         }
-
-        if (_chord is null)
+        else if (_chord is not null)
         {
-            return;
+            Keycaps.Paint(ref canvas, _chord.Keys, content.left, (client.top + client.bottom) / 2, content.right, S(22),
+                _fonts.SmallStrong, p.Muted, p, _dpi);
         }
-
-        Keycaps.Paint(ref canvas, _chord.Keys, client.left + S(12), (client.top + client.bottom) / 2, right, S(22),
-            _fonts.SmallStrong, p.Muted, p, _dpi);
     }
 }

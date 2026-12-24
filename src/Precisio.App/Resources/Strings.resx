@@ -15,6 +15,7 @@
   <data name="AppTitle" xml:space="preserve"><value>Precisio</value></data>
   <data name="AlwaysOnTop" xml:space="preserve"><value>Selalu di atas</value></data>
   <data name="TitleSettings" xml:space="preserve"><value>Pengaturan</value></data>
+  <data name="TitleBack" xml:space="preserve"><value>Kembali ke Macro (Alt+←)</value></data>
   <data name="TitleMinimize" xml:space="preserve"><value>Minimize</value></data>
   <data name="TitleMinimizeToTray" xml:space="preserve"><value>Minimize ke tray</value></data>
   <data name="MinimizeToTray" xml:space="preserve"><value>Minimize ke system tray</value></data>
@@ -62,7 +63,7 @@
   <data name="StatusRunning" xml:space="preserve"><value>Berjalan</value></data>
   <data name="ClickCount" xml:space="preserve"><value>{0} klik</value></data>
   <data name="EmergencyStop" xml:space="preserve"><value>Berhenti darurat</value></data>
-  <data name="WarningFastInterval" xml:space="preserve"><value>Interval di bawah 10 ms bisa membuat aplikasi lain lambat merespons.</value></data>
+  <data name="WarningFastInterval" xml:space="preserve"><value>Di bawah 10 ms bisa memperlambat aplikasi lain</value></data>
   <data name="ErrorNotAWholeNumber" xml:space="preserve"><value>{0}: isi dengan bilangan bulat.</value></data>
   <data name="ErrorIntervalTooShort" xml:space="preserve"><value>Interval minimal 1 ms.</value></data>
   <data name="ErrorIntervalTooLong" xml:space="preserve"><value>Interval maksimal 24 jam.</value></data>
@@ -70,15 +71,17 @@
   <data name="ErrorRepeatCountTooSmall" xml:space="preserve"><value>Jumlah ulangan minimal 1.</value></data>
   <data name="SettingsHotkeys" xml:space="preserve"><value>Hotkey</value></data>
   <data name="HotkeyStartStop" xml:space="preserve"><value>Mulai/berhenti auto clicker</value></data>
+  <data name="HotkeyStartStopShort" xml:space="preserve"><value>Mulai/berhenti</value></data>
   <data name="HotkeyRecord" xml:space="preserve"><value>Rekam macro</value></data>
   <data name="HotkeyPlay" xml:space="preserve"><value>Putar macro</value></data>
   <data name="HotkeyEmergency" xml:space="preserve"><value>Berhenti darurat</value></data>
-  <data name="HotkeyHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombol atau kombinasi baru. Klik di luar kolom untuk batal. Berhenti darurat boleh diganti, tapi tidak bisa dikosongkan.</value></data>
+  <data name="HotkeyHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombol atau kombinasi baru; klik di luar kolom untuk batal. Aplikasi lain tidak menerima hotkey ini selama Precisio terbuka.</value></data>
   <data name="HotkeyPress" xml:space="preserve"><value>Tekan tombol…</value></data>
   <data name="HotkeyNone" xml:space="preserve"><value>Tidak ada</value></data>
-  <data name="HotkeyConflict" xml:space="preserve"><value>Sudah dipakai untuk {0}.</value></data>
-  <data name="HotkeyBlocksTyping" xml:space="preserve"><value>{0} tidak bisa diketik atau dipakai di aplikasi lain selama Precisio terbuka.</value></data>
+  <data name="HotkeyConflict" xml:space="preserve"><value>Sama dengan {0}</value></data>
+  <data name="HotkeyBlocksTyping" xml:space="preserve"><value>Tidak bisa dipakai mengetik</value></data>
   <data name="HotkeyShared" xml:space="preserve"><value>{0} juga dipakai aplikasi lain. Aplikasi itu tidak menerimanya selama Precisio berjalan.</value></data>
+  <data name="HotkeySharedShort" xml:space="preserve"><value>Juga dipakai aplikasi lain</value></data>
   <data name="InjectionFailedTitle" xml:space="preserve"><value>Klik ditolak Windows</value></data>
   <data name="InjectionFailedBody" xml:space="preserve"><value>Jendela tujuan berjalan sebagai administrator, jadi Windows menolak klik dari Precisio. Jalankan Precisio sebagai administrator untuk mengklik jendela itu.</value></data>
   <data name="RequiresWindows10" xml:space="preserve"><value>Precisio butuh Windows 10 versi 1809 atau yang lebih baru.</value></data>
@@ -120,7 +123,7 @@
   <data name="UnsavedBody" xml:space="preserve"><value>Perubahan pada {0} belum disimpan.</value></data>
   <data name="UnsavedDiscard" xml:space="preserve"><value>Jangan simpan</value></data>
   <data name="MacroFileFilter" xml:space="preserve"><value>Macro Precisio (*.precisio)</value></data>
-  <data name="MacroEdit" xml:space="preserve"><value>Edit langkah…</value></data>
+  <data name="MacroEdit" xml:space="preserve"><value>Edit langkah</value></data>
   <data name="EditorTitle" xml:space="preserve"><value>Editor Macro</value></data>
   <data name="EditorUnsaved" xml:space="preserve"><value>belum disimpan</value></data>
   <data name="EditorAddStep" xml:space="preserve"><value>Tambah langkah</value></data>
@@ -132,9 +135,7 @@
   <data name="EditorEmptyTitle" xml:space="preserve"><value>Belum ada langkah</value></data>
   <data name="EditorEmptyHelp" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro, atau Rekam di sini ({0}) untuk mengisinya dari rekaman.</value></data>
   <data name="EditorEmptyHelpNoHotkey" xml:space="preserve"><value>Tekan Tambah langkah (Ins) untuk menyusun macro, atau Rekam di sini untuk mengisinya dari rekaman.</value></data>
-  <data name="EditorInspectorEmpty" xml:space="preserve"><value>Langkah yang dipilih tampil di sini.</value></data>
   <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} langkah dipilih</value></data>
-  <data name="EditorSelectionEyebrow" xml:space="preserve"><value>PILIHAN</value></data>
   <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G mengelompokkan ke Ulangi atau Tahan sambil.</value></data>
   <data name="MenuWrapIn" xml:space="preserve"><value>Kelompokkan ke {0}</value></data>
   <data name="MenuUnwrap" xml:space="preserve"><value>Buka kelompok</value></data>
@@ -142,7 +143,10 @@
   <data name="MenuFold" xml:space="preserve"><value>Lipat</value></data>
   <data name="MenuUnfold" xml:space="preserve"><value>Buka lipatan</value></data>
   <data name="RowFolded" xml:space="preserve"><value>dilipat</value></data>
-  <data name="EditorStepNumber" xml:space="preserve"><value>LANGKAH {0}</value></data>
+  <data name="EditorStepNumber" xml:space="preserve"><value>langkah {0}</value></data>
+  <data name="EditorBlockEnd" xml:space="preserve"><value>akhir blok</value></data>
+  <data name="EditorBlockEndHelp" xml:space="preserve"><value>Pengaturannya ada di langkah pembuka bloknya.</value></data>
+  <data name="EditorClosePanel" xml:space="preserve"><value>Tutup pengaturan langkah</value></data>
   <data name="StepKindClick" xml:space="preserve"><value>Klik mouse</value></data>
   <data name="StepKindScroll" xml:space="preserve"><value>Scroll</value></data>
   <data name="StepKindMove" xml:space="preserve"><value>Gerak kursor</value></data>
@@ -194,15 +198,17 @@
   <data name="KeyCaptureListening" xml:space="preserve"><value>Menunggu tombol…</value></data>
   <data name="KeyCaptureLabel" xml:space="preserve"><value>Tombol atau kombinasi</value></data>
   <data name="KeyCaptureHelp" xml:space="preserve"><value>Klik kolom, lalu tekan tombolnya. Hotkey Precisio ({0}) tidak bisa direkam di sini; pilih dari daftar.</value></data>
-  <data name="KeyCaptureList" xml:space="preserve"><value>Atau pilih dari daftar…</value></data>
+  <data name="KeyCaptureList" xml:space="preserve"><value>Pilih dari daftar</value></data>
+  <data name="InspectorButton" xml:space="preserve"><value>Tombol</value></data>
+  <data name="InspectorKey" xml:space="preserve"><value>Tombol</value></data>
   <data name="InspectorHold" xml:space="preserve"><value>Yang ditahan</value></data>
-  <data name="InspectorHoldKeys" xml:space="preserve"><value>Tombol keyboard</value></data>
+  <data name="InspectorHoldKeys" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="InspectorHoldByMouse" xml:space="preserve"><value>Mouse</value></data>
   <data name="InspectorHoldMouse" xml:space="preserve"><value>Tombol mouse</value></data>
   <data name="InspectorRepeat" xml:space="preserve"><value>Berapa kali</value></data>
   <data name="InspectorRepeatCount" xml:space="preserve"><value>Sejumlah</value></data>
   <data name="InspectorRepeatForever" xml:space="preserve"><value>Sampai dihentikan</value></data>
   <data name="InspectorRounds" xml:space="preserve"><value>Jumlah putaran</value></data>
-  <data name="InspectorRoundsHelp" xml:space="preserve"><value>1 sampai 1.000.000</value></data>
   <data name="InspectorDuration" xml:space="preserve"><value>Durasi</value></data>
   <data name="InspectorWaitHelp" xml:space="preserve"><value>0 sampai 24 jam</value></data>
   <data name="InspectorHoldHelp" xml:space="preserve"><value>Setelah itu {0} dilepas</value></data>
@@ -211,7 +217,7 @@
   <data name="InspectorText" xml:space="preserve"><value>Teks</value></data>
   <data name="InspectorTextHelp" xml:space="preserve"><value>Baris baru dikirim sebagai Enter.</value></data>
   <data name="InspectorPosition" xml:space="preserve"><value>Posisi</value></data>
-  <data name="InspectorPositionCursor" xml:space="preserve"><value>Posisi kursor saat itu</value></data>
+  <data name="InspectorPositionCursor" xml:space="preserve"><value>Kursor saat itu</value></data>
   <data name="InspectorPositionFixed" xml:space="preserve"><value>Koordinat tetap</value></data>
   <data name="InspectorPick" xml:space="preserve"><value>Pilih di layar</value></data>
   <data name="InspectorAction" xml:space="preserve"><value>Aksi</value></data>
@@ -227,7 +233,6 @@
   <data name="InspectorScrollLeft" xml:space="preserve"><value>Kiri</value></data>
   <data name="InspectorScrollRight" xml:space="preserve"><value>Kanan</value></data>
   <data name="InspectorTicks" xml:space="preserve"><value>Jumlah tik</value></data>
-  <data name="InspectorTicksHelp" xml:space="preserve"><value>1 sampai 100</value></data>
   <data name="InspectorUnit" xml:space="preserve"><value>Satuan</value></data>
   <data name="InspectorX" xml:space="preserve"><value>X</value></data>
   <data name="InspectorY" xml:space="preserve"><value>Y</value></data>

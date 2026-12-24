@@ -15,6 +15,7 @@
   <data name="AppTitle" xml:space="preserve"><value>Precisio</value></data>
   <data name="AlwaysOnTop" xml:space="preserve"><value>Always on top</value></data>
   <data name="TitleSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="TitleBack" xml:space="preserve"><value>Back to Macro (Alt+←)</value></data>
   <data name="TitleMinimize" xml:space="preserve"><value>Minimize</value></data>
   <data name="TitleMinimizeToTray" xml:space="preserve"><value>Minimize to tray</value></data>
   <data name="MinimizeToTray" xml:space="preserve"><value>Minimize to system tray</value></data>
@@ -62,7 +63,7 @@
   <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
   <data name="ClickCount" xml:space="preserve"><value>{0} clicks</value></data>
   <data name="EmergencyStop" xml:space="preserve"><value>Emergency stop</value></data>
-  <data name="WarningFastInterval" xml:space="preserve"><value>Intervals under 10 ms can make other apps slow to respond.</value></data>
+  <data name="WarningFastInterval" xml:space="preserve"><value>Under 10 ms can slow other apps down</value></data>
   <data name="ErrorNotAWholeNumber" xml:space="preserve"><value>{0}: enter a whole number.</value></data>
   <data name="ErrorIntervalTooShort" xml:space="preserve"><value>The interval must be at least 1 ms.</value></data>
   <data name="ErrorIntervalTooLong" xml:space="preserve"><value>The interval can be at most 24 hours.</value></data>
@@ -70,15 +71,17 @@
   <data name="ErrorRepeatCountTooSmall" xml:space="preserve"><value>The repeat count must be at least 1.</value></data>
   <data name="SettingsHotkeys" xml:space="preserve"><value>Hotkeys</value></data>
   <data name="HotkeyStartStop" xml:space="preserve"><value>Start/stop auto clicker</value></data>
+  <data name="HotkeyStartStopShort" xml:space="preserve"><value>Start/stop</value></data>
   <data name="HotkeyRecord" xml:space="preserve"><value>Record macro</value></data>
   <data name="HotkeyPlay" xml:space="preserve"><value>Play macro</value></data>
   <data name="HotkeyEmergency" xml:space="preserve"><value>Emergency stop</value></data>
-  <data name="HotkeyHelp" xml:space="preserve"><value>Click a field, then press the new key or combination. Click outside the field to cancel. The emergency stop can be changed, but not cleared.</value></data>
+  <data name="HotkeyHelp" xml:space="preserve"><value>Click a field, then press the new key or combination; click outside to cancel. Other apps don't receive these hotkeys while Precisio is open.</value></data>
   <data name="HotkeyPress" xml:space="preserve"><value>Press a key…</value></data>
   <data name="HotkeyNone" xml:space="preserve"><value>None</value></data>
-  <data name="HotkeyConflict" xml:space="preserve"><value>Already used for {0}.</value></data>
-  <data name="HotkeyBlocksTyping" xml:space="preserve"><value>{0} can't be typed or used in other apps while Precisio is open.</value></data>
+  <data name="HotkeyConflict" xml:space="preserve"><value>Same as {0}</value></data>
+  <data name="HotkeyBlocksTyping" xml:space="preserve"><value>Can't be used for typing</value></data>
   <data name="HotkeyShared" xml:space="preserve"><value>{0} is also used by another app. That app won't receive it while Precisio is running.</value></data>
+  <data name="HotkeySharedShort" xml:space="preserve"><value>Also used by another app</value></data>
   <data name="InjectionFailedTitle" xml:space="preserve"><value>Click blocked by Windows</value></data>
   <data name="InjectionFailedBody" xml:space="preserve"><value>The target window runs as administrator, so Windows blocks clicks from Precisio. Run Precisio as administrator to click that window.</value></data>
   <data name="RequiresWindows10" xml:space="preserve"><value>Precisio needs Windows 10 version 1809 or later.</value></data>
@@ -120,7 +123,7 @@
   <data name="UnsavedBody" xml:space="preserve"><value>Changes to {0} haven't been saved.</value></data>
   <data name="UnsavedDiscard" xml:space="preserve"><value>Don't save</value></data>
   <data name="MacroFileFilter" xml:space="preserve"><value>Precisio macro (*.precisio)</value></data>
-  <data name="MacroEdit" xml:space="preserve"><value>Edit steps…</value></data>
+  <data name="MacroEdit" xml:space="preserve"><value>Edit steps</value></data>
   <data name="EditorTitle" xml:space="preserve"><value>Macro Editor</value></data>
   <data name="EditorUnsaved" xml:space="preserve"><value>unsaved</value></data>
   <data name="EditorAddStep" xml:space="preserve"><value>Add step</value></data>
@@ -132,9 +135,7 @@
   <data name="EditorEmptyTitle" xml:space="preserve"><value>No steps yet</value></data>
   <data name="EditorEmptyHelp" xml:space="preserve"><value>Press Add step (Ins) to build the macro, or Record here ({0}) to fill it from a recording.</value></data>
   <data name="EditorEmptyHelpNoHotkey" xml:space="preserve"><value>Press Add step (Ins) to build the macro, or Record here to fill it from a recording.</value></data>
-  <data name="EditorInspectorEmpty" xml:space="preserve"><value>The selected step appears here.</value></data>
   <data name="EditorSelectedSteps" xml:space="preserve"><value>{0} steps selected</value></data>
-  <data name="EditorSelectionEyebrow" xml:space="preserve"><value>SELECTION</value></data>
   <data name="EditorSelectionHelp" xml:space="preserve"><value>Ctrl+G groups them in Repeat or Hold while.</value></data>
   <data name="MenuWrapIn" xml:space="preserve"><value>Group in {0}</value></data>
   <data name="MenuUnwrap" xml:space="preserve"><value>Ungroup</value></data>
@@ -142,7 +143,10 @@
   <data name="MenuFold" xml:space="preserve"><value>Fold</value></data>
   <data name="MenuUnfold" xml:space="preserve"><value>Unfold</value></data>
   <data name="RowFolded" xml:space="preserve"><value>folded</value></data>
-  <data name="EditorStepNumber" xml:space="preserve"><value>STEP {0}</value></data>
+  <data name="EditorStepNumber" xml:space="preserve"><value>step {0}</value></data>
+  <data name="EditorBlockEnd" xml:space="preserve"><value>end of block</value></data>
+  <data name="EditorBlockEndHelp" xml:space="preserve"><value>Its settings are in the step that opens the block.</value></data>
+  <data name="EditorClosePanel" xml:space="preserve"><value>Close step settings</value></data>
   <data name="StepKindClick" xml:space="preserve"><value>Mouse click</value></data>
   <data name="StepKindScroll" xml:space="preserve"><value>Scroll</value></data>
   <data name="StepKindMove" xml:space="preserve"><value>Move cursor</value></data>
@@ -194,15 +198,17 @@
   <data name="KeyCaptureListening" xml:space="preserve"><value>Waiting for a key…</value></data>
   <data name="KeyCaptureLabel" xml:space="preserve"><value>Key or combination</value></data>
   <data name="KeyCaptureHelp" xml:space="preserve"><value>Click the field, then press the key. Precisio hotkeys ({0}) can't be captured here; pick them from the list.</value></data>
-  <data name="KeyCaptureList" xml:space="preserve"><value>Or pick from the list…</value></data>
+  <data name="KeyCaptureList" xml:space="preserve"><value>Pick from the list</value></data>
+  <data name="InspectorButton" xml:space="preserve"><value>Button</value></data>
+  <data name="InspectorKey" xml:space="preserve"><value>Key</value></data>
   <data name="InspectorHold" xml:space="preserve"><value>What to hold</value></data>
-  <data name="InspectorHoldKeys" xml:space="preserve"><value>Keyboard key</value></data>
+  <data name="InspectorHoldKeys" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="InspectorHoldByMouse" xml:space="preserve"><value>Mouse</value></data>
   <data name="InspectorHoldMouse" xml:space="preserve"><value>Mouse button</value></data>
   <data name="InspectorRepeat" xml:space="preserve"><value>How many times</value></data>
   <data name="InspectorRepeatCount" xml:space="preserve"><value>A set number</value></data>
   <data name="InspectorRepeatForever" xml:space="preserve"><value>Until stopped</value></data>
   <data name="InspectorRounds" xml:space="preserve"><value>Repetitions</value></data>
-  <data name="InspectorRoundsHelp" xml:space="preserve"><value>1 to 1,000,000</value></data>
   <data name="InspectorDuration" xml:space="preserve"><value>Duration</value></data>
   <data name="InspectorWaitHelp" xml:space="preserve"><value>0 to 24 hours</value></data>
   <data name="InspectorHoldHelp" xml:space="preserve"><value>{0} is released afterwards</value></data>
@@ -227,7 +233,6 @@
   <data name="InspectorScrollLeft" xml:space="preserve"><value>Left</value></data>
   <data name="InspectorScrollRight" xml:space="preserve"><value>Right</value></data>
   <data name="InspectorTicks" xml:space="preserve"><value>Number of ticks</value></data>
-  <data name="InspectorTicksHelp" xml:space="preserve"><value>1 to 100</value></data>
   <data name="InspectorUnit" xml:space="preserve"><value>Unit</value></data>
   <data name="InspectorX" xml:space="preserve"><value>X</value></data>
   <data name="InspectorY" xml:space="preserve"><value>Y</value></data>

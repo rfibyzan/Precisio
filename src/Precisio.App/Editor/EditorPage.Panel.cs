@@ -17,21 +17,20 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Precisio.App.Editor;
 
 /// <summary>
-/// The settings panel on the right. Every control is created once and shown or hidden per step kind, so moving
-/// through the list does not flicker and the Tab order stays put. Rows come from <see cref="InspectorLayout"/>.
+/// The settings of the selected step, under the list while something is selected. Every control is created once and
+/// shown or hidden per step kind, so moving through the list does not flicker and the Tab order stays put. What goes
+/// where comes from <see cref="StepPanelLayout"/>.
 /// </summary>
-internal sealed unsafe partial class EditorWindow
+internal sealed unsafe partial class EditorPage
 {
     private const int FirstFieldId = 300;
     private const int KeyCaptureId = 390;
     private const int StaticId = 0xFFFF;
-    private const int FieldHeight = 36;
-    private const int KeyFieldHeight = 44;
     private const int TrackInset = 3;
-    private const int DurationFieldWidth = 80;
-    private const int UnitWidth = 76;
-    private const int TicksFieldWidth = 80;
-    private const int RoundsFieldWidth = 136;
+
+    /// <summary>The least room a segment's label needs around it, left and right together.</summary>
+    private const int SegmentSpace = 24;
+    private const int HeaderButtonPadding = 8;
     private const uint ES_MULTILINE = 0x0004;
     private const uint ES_AUTOVSCROLL = 0x0040;
     private const uint ES_WANTRETURN = 0x1000;
@@ -45,18 +44,17 @@ internal sealed unsafe partial class EditorWindow
     private readonly HashSet<HWND> _hidden = [];
     private readonly List<PanelText> _panelTexts = [];
     private readonly List<RECT> _tracks = [];
+    private string _title = "";
+    private RECT _titleRect;
 
-    /// <summary>The selected step as the panel shows it, or <c>null</c> for no step or a block end.</summary>
+    /// <summary>Whether the panel shows. It follows the selection, but waits for a mouse button held in the list.</summary>
+    private bool _panelOpen;
+
+    /// <summary>The selected step as the panel shows it, or <c>null</c> for no step, several, or a block end.</summary>
     private StepForm? _form;
 
     /// <summary>Set while the panel writes values into its fields, so their change notifications are ignored.</summary>
     private bool _loading;
-
-    /// <summary>Set once closing is decided, so focus leaving a field while the window goes away changes nothing.</summary>
-    private bool _closing;
-
-    /// <summary>The message of the fields that are not valid, or <c>null</c>.</summary>
-    private string? _error;
 
     /// <summary>The text field's contents as loaded (with CR LF), to tell an edit from a line-ending difference.</summary>
     private string _shownText = "";
@@ -66,33 +64,41 @@ internal sealed unsafe partial class EditorWindow
     private OwnerButton[] _directionSegments = [];
     private KeyCaptureField _keyCapture = null!;
     private OwnerButton _keyList = null!;
-    private OwnerButton[] _keyActionSegments = [];
     private OwnerButton _mouseButtonSelect = null!;
+    private OwnerButton[] _keyActionSegments = [];
     private OwnerButton _clickActionSelect = null!;
     private TextField _ticks = null!;
-    private OwnerButton[] _positionSegments = [];
+    private TextField _repeatCount = null!;
+    private TextField _duration = null!;
+    private OwnerButton _unitSelect = null!;
+    private OwnerButton _positionSelect = null!;
     private TextField _x = null!;
     private TextField _y = null!;
     private OwnerButton _pick = null!;
-    private TextField _duration = null!;
-    private OwnerButton _unitSelect = null!;
-    private TextField _repeatCount = null!;
     private TextField _text = null!;
+    private OwnerButton _duplicate = null!;
+    private OwnerButton _delete = null!;
+    private OwnerButton _dismiss = null!;
 
     private enum PanelTextStyle
     {
-        Label,
-        Help,
-        HelpWrapped,
-        Error,
+        /// <summary>One line, cut with an ellipsis.</summary>
+        Line,
+
+        /// <summary>One line at the right edge.</summary>
+        Right,
+        Wrapped,
     }
+
+    /// <summary>What is wrong with the panel's fields, or <c>null</c>: the main window's status row shows it.</summary>
+    public string? Error { get; private set; }
 
     private static char DecimalSeparator => StepText.Units.DecimalSeparator;
 
-    /// <summary>Creates the panel's controls. The order is the Tab order of every panel.</summary>
+    /// <summary>Creates the panel's controls in the order of <see cref="PanelField"/>, which is the Tab order.</summary>
     private void CreatePanel()
     {
-        _holdSegments = AddSegments(() => Strings.InspectorHold, () => Strings.InspectorHoldKeys, () => Strings.InspectorHoldMouse);
+        _holdSegments = AddSegments(() => Strings.InspectorHold, () => Strings.InspectorHoldKeys, () => Strings.InspectorHoldByMouse);
         _repeatSegments = AddSegments(() => Strings.InspectorRepeat,
             () => Strings.InspectorRepeatCount, () => Strings.InspectorRepeatForever);
         _directionSegments = AddSegments(() => Strings.InspectorDirection, () => Strings.InspectorScrollUp,
@@ -100,27 +106,33 @@ internal sealed unsafe partial class EditorWindow
         _keyCapture = KeyCaptureField.Create(Handle, KeyCaptureId, () => Strings.KeyCaptureLabel, OnChordCaptured,
             _palette, _fonts, _dpi);
         _panelControls.Add(_keyCapture.Hwnd);
-        _keyList = AddPanelButton(ButtonKind.Select, () => Strings.KeyCaptureList);
+        _keyList = AddPanelButton(ButtonKind.KeyList, label: null, () => Strings.KeyCaptureList, _keyCapture.Hwnd);
+        _keyCapture.ListButton = _keyList.Hwnd;
+        _mouseButtonSelect = AddPanelButton(ButtonKind.Select, label: null);
         _keyActionSegments = AddSegments(() => Strings.InspectorAction,
             () => Strings.InspectorKeyPress, () => Strings.InspectorActionHold, () => Strings.InspectorKeyDown, () => Strings.InspectorKeyUp);
-        _mouseButtonSelect = AddPanelButton(ButtonKind.Select, label: null);
         _clickActionSelect = AddPanelButton(ButtonKind.Select, label: null);
         _ticks = AddPanelField(StepField.Ticks, () => Strings.InspectorTicks, 3, digitsOnly: true);
-        _positionSegments = AddSegments(() => Strings.InspectorPosition,
-            () => Strings.InspectorPositionCursor, () => Strings.InspectorPositionFixed);
-        _x = AddPanelField(StepField.X, () => Strings.InspectorX, 11, prefix: Strings.InspectorX);
-        _y = AddPanelField(StepField.Y, () => Strings.InspectorY, 11, prefix: Strings.InspectorY);
-        _pick = AddPanelButton(ButtonKind.Outline, () => Strings.InspectorPick);
-        _duration = AddPanelField(StepField.Duration, () => Strings.InspectorDuration, 24);
-        _unitSelect = AddPanelButton(ButtonKind.Select, label: null);
         _repeatCount = AddPanelField(StepField.RepeatCount, () => Strings.InspectorRounds, 7, suffix: () => Strings.SuffixTimes,
             digitsOnly: true);
+        _duration = AddPanelField(StepField.Duration, () => Strings.InspectorDuration, 24);
+        _unitSelect = AddPanelButton(ButtonKind.Select, label: null);
+        _positionSelect = AddPanelButton(ButtonKind.Select, label: null);
+        _x = AddPanelField(StepField.X, () => Strings.InspectorX, 11, prefix: Strings.InspectorX);
+        _y = AddPanelField(StepField.Y, () => Strings.InspectorY, 11, prefix: Strings.InspectorY);
+        _pick = AddPanelButton(ButtonKind.Outline,
+            () => _form?.Kind == StepKind.Move ? Strings.InspectorPick : Strings.Pick, () => Strings.InspectorPick);
         _text = AddPanelField(StepField.Text, () => Strings.InspectorText, TypeTextStep.MaxLength, multiline: true);
+        _duplicate = AddPanelButton(ButtonKind.Ghost, () => Strings.EditorDuplicate);
+        _delete = AddPanelButton(ButtonKind.Ghost, () => Strings.EditorDelete);
+        _delete.Danger = true;
+        _dismiss = AddPanelButton(ButtonKind.Dismiss, label: null, () => Strings.EditorClosePanel);
     }
 
-    private OwnerButton AddPanelButton(ButtonKind kind, Func<string>? label, Func<string>? accessibleName = null)
+    private OwnerButton AddPanelButton(ButtonKind kind, Func<string>? label, Func<string>? accessibleName = null,
+        HWND beside = default)
     {
-        OwnerButton button = AddButton(kind, label, hint: null, accessibleName);
+        OwnerButton button = AddButton(kind, label, hint: null, accessibleName, beside);
         _panelControls.Add(button.Hwnd);
         return button;
     }
@@ -161,7 +173,7 @@ internal sealed unsafe partial class EditorWindow
             PInvoke.SetWindowSubclass(edit, &MultilineProcedure, 0, 0);
         }
 
-        var textField = new TextField(edit, id, field, label, suffix) { Prefix = prefix, NameLabel = name };
+        var textField = new TextField(edit, id, field, label, suffix) { Prefix = prefix, NameLabel = name, Compact = true };
         textField.Relabel();
         _fields.Add(textField);
         _panelControls.Add(edit);
@@ -170,7 +182,7 @@ internal sealed unsafe partial class EditorWindow
 
     /// <summary>
     /// A multi-line EDIT asks for every key. Tab goes back to the dialog manager so the keyboard is never trapped,
-    /// and Esc too: in a dialog a multi-line EDIT answers Esc by closing its parent, here the editor.
+    /// and Esc too: in a dialog a multi-line EDIT answers Esc by closing its parent, here the page.
     /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static LRESULT MultilineProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, nuint id, nuint data)
@@ -189,28 +201,67 @@ internal sealed unsafe partial class EditorWindow
         return result;
     }
 
-    /// <summary>Shows the selected step in the panel, dropping any text that was not valid.</summary>
-    private void LoadInspector()
+    /// <summary>
+    /// The selection or the selected step is different now: opens, fills or closes the panel. Text that was not valid is
+    /// dropped.
+    /// </summary>
+    private void LoadPanel()
     {
-        LoadForm();
-        LayoutInspector();
-        RedrawInspector();
+        if (_closing)
+        {
+            return;
+        }
 
+        LoadForm();
+        bool open = _editor.Selected >= 0;
+        if (open && !_panelOpen && _list.IsPressed)
+        {
+            return; // OnListReleased opens it.
+        }
+
+        if (open == _panelOpen)
+        {
+            LayoutPanel();
+        }
+        else
+        {
+            _panelOpen = open;
+            Layout();
+        }
+
+        KeepFocus();
+    }
+
+    /// <summary>
+    /// A hidden control must not keep the focus: the list takes it. A change applied while the focus leaves for another
+    /// application leaves it there, because SetFocus would bring Precisio back.
+    /// </summary>
+    private void KeepFocus()
+    {
         HWND focus = PInvoke.GetFocus();
-        if (_hidden.Contains(focus))
+        if (_hidden.Contains(focus) || (focus.IsNull && PInvoke.GetForegroundWindow() == _host.Window))
         {
             PInvoke.SetFocus(_list.Handle);
         }
     }
 
-    private void LoadForm()
+    /// <summary>Lets go of the selection, which closes the panel.</summary>
+    private void ClosePanel()
     {
-        _error = null;
-        foreach (TextField field in _fields)
+        if (_editor.Selected < 0)
         {
-            field.SetError(null);
+            return;
         }
 
+        _editor.ClearSelection();
+        _list.Refresh();
+        LoadPanel();
+        PInvoke.SetFocus(_list.Handle);
+    }
+
+    private void LoadForm()
+    {
+        ShowErrors([]);
         if (_editor.Selected < 0 || _editor.SelectedCount > 1 || _editor.Rows[_editor.Selected].IsBlockEnd)
         {
             _form = null;
@@ -251,10 +302,11 @@ internal sealed unsafe partial class EditorWindow
         Check(_repeatSegments, form.Repeat == RepeatMode.Count ? 0 : 1);
         Check(_directionSegments, (int)form.Direction);
         Check(_keyActionSegments, (int)form.KeyAction);
-        Check(_positionSegments, (int)form.Position);
         SetSelectText(_mouseButtonSelect, Strings.InspectorHoldMouse, MouseButtonName(form.Button));
         SetSelectText(_clickActionSelect, Strings.InspectorAction, ClickActionName(form.ClickAction));
         SetSelectText(_unitSelect, Strings.InspectorUnit, UnitName(form.Unit));
+        SetSelectText(_positionSelect, Strings.InspectorPosition, PositionName(form.Position));
+        _pick.Relabel();
         _keyCapture.Chord = form.Keys;
     }
 
@@ -274,7 +326,7 @@ internal sealed unsafe partial class EditorWindow
         };
     }
 
-    /// <summary>Frames the fields in <paramref name="errors"/> in red and shows their message above the separator.</summary>
+    /// <summary>Frames the fields in <paramref name="errors"/> in red and hands their message to the status row.</summary>
     private void ShowErrors(IReadOnlyList<StepFieldError> errors)
     {
         foreach (TextField field in _fields)
@@ -292,9 +344,16 @@ internal sealed unsafe partial class EditorWindow
             field.SetError(text);
         }
 
-        _error = errors.Count == 0 ? null : string.Join(" ", errors.Select(e => ErrorText(e.Error)).Distinct());
-        LayoutInspector();
-        RedrawInspector();
+        SetError(errors.Count == 0 ? null : string.Join(" ", errors.Select(e => ErrorText(e.Error)).Distinct()));
+    }
+
+    private void SetError(string? error)
+    {
+        if (error != Error)
+        {
+            Error = error;
+            _host.ErrorChanged();
+        }
     }
 
     private ShortcutFocus FocusKind(HWND focus) =>
@@ -333,6 +392,7 @@ internal sealed unsafe partial class EditorWindow
             }
 
             ShowErrors(result.Errors);
+            LayoutPanel(); // The choice may need other fields.
             return;
         }
 
@@ -343,11 +403,12 @@ internal sealed unsafe partial class EditorWindow
         else
         {
             ShowErrors([]);
+            LayoutPanel();
         }
     }
 
     /// <summary>Commits the text field that has the focus, so a shortcut or closing sees what was typed.</summary>
-    private void CommitFocusedField()
+    public void CommitFocusedField()
     {
         if (_form is not null && IsInspectorEdit(PInvoke.GetFocus()))
         {
@@ -387,29 +448,36 @@ internal sealed unsafe partial class EditorWindow
         {
             Commit(ReadControls() with { KeyAction = (KeyStepAction)keyAction });
         }
-        else if (Segment(_positionSegments, id) is { } position)
+        else if (id == _positionSelect.Id)
         {
-            PInvoke.GetCursorPos(out System.Drawing.Point cursor);
-            Commit((PositionMode)position == PositionMode.Fixed
-                ? ReadControls().WithFixedPosition(new ScreenPoint(cursor.X, cursor.Y))
-                : ReadControls() with { Position = PositionMode.Cursor });
+            // Not Choose<PositionMode>: generic code over one more enum makes the .exe bigger.
+            bool isFixed = shown.Position == PositionMode.Fixed;
+            int chosen = PopupChoice.ChooseIndex(_host.Window, _positionSelect.Hwnd,
+                [Strings.InspectorPositionCursor, Strings.InspectorPositionFixed], [!isFixed, isFixed], _palette, _fonts, _host.Modal);
+            if (chosen >= 0)
+            {
+                PInvoke.GetCursorPos(out System.Drawing.Point cursor);
+                Commit(chosen == 1
+                    ? ReadControls().WithFixedPosition(new ScreenPoint(cursor.X, cursor.Y))
+                    : ReadControls() with { Position = PositionMode.Cursor });
+            }
         }
         else if (id == _mouseButtonSelect.Id)
         {
-            MouseButton button = PopupChoice.Choose(Handle, _mouseButtonSelect.Hwnd,
+            MouseButton button = PopupChoice.Choose(_host.Window, _mouseButtonSelect.Hwnd,
                 [.. Enum.GetValues<MouseButton>().Select(b => (b, MouseButtonName(b)))], shown.Button, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { Button = button });
         }
         else if (id == _clickActionSelect.Id)
         {
-            ClickAction action = PopupChoice.Choose(Handle, _clickActionSelect.Hwnd,
+            ClickAction action = PopupChoice.Choose(_host.Window, _clickActionSelect.Hwnd,
                 [.. shown.OfferedClickActions.Select(a => (a, ClickActionName(a)))], shown.ClickAction, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { ClickAction = action });
         }
         else if (id == _unitSelect.Id)
         {
             // The number stays as typed: "2" ms becomes "2" dtk, as with any number-and-unit field.
-            DurationUnit unit = PopupChoice.Choose(Handle, _unitSelect.Hwnd,
+            DurationUnit unit = PopupChoice.Choose(_host.Window, _unitSelect.Hwnd,
                 [.. Enum.GetValues<DurationUnit>().Select(u => (u, UnitName(u)))], shown.Unit, _palette, _fonts, _host.Modal);
             Commit(ReadControls() with { Unit = unit });
         }
@@ -460,7 +528,7 @@ internal sealed unsafe partial class EditorWindow
         }
 
         bool[] isChecked = [.. keys.Select(k => k is { IsModifier: true } key && chord.Keys.Contains(key))];
-        int chosen = PopupChoice.ChooseIndex(Handle, _keyList.Hwnd, [.. items], isChecked, _palette, _fonts, _host.Modal);
+        int chosen = PopupChoice.ChooseIndex(_host.Window, _keyList.Hwnd, [.. items], isChecked, _palette, _fonts, _host.Modal);
         return chosen >= 0 ? keys[chosen] : null;
     }
 
@@ -468,7 +536,7 @@ internal sealed unsafe partial class EditorWindow
     {
         LocationPicker.Show(point =>
         {
-            if (point is { } picked && _form is not null)
+            if (point is { } picked && _form is not null && !_closing)
             {
                 Commit(ReadControls() with
                 {
@@ -478,8 +546,8 @@ internal sealed unsafe partial class EditorWindow
                 });
             }
 
-            PInvoke.SetForegroundWindow(Handle);
-            if (!_hidden.Contains(_pick.Hwnd))
+            PInvoke.SetForegroundWindow(_host.Window);
+            if (!_closing && !_hidden.Contains(_pick.Hwnd))
             {
                 PInvoke.SetFocus(_pick.Hwnd);
             }
@@ -514,15 +582,10 @@ internal sealed unsafe partial class EditorWindow
                 break;
             case Native.EN_CHANGE when !_loading && field.HasError:
                 field.SetError(null);
+                InvalidateFrame(field);
                 if (_fields.TrueForAll(f => !f.HasError))
                 {
-                    _error = null;
-                    LayoutInspector();
-                    RedrawInspector();
-                }
-                else
-                {
-                    InvalidateFrame(field);
+                    SetError(null);
                 }
 
                 break;
@@ -535,86 +598,46 @@ internal sealed unsafe partial class EditorWindow
         PInvoke.InvalidateRect(Handle, &frame, false);
     }
 
-    private void LayoutInspector(ref Canvas measure)
+    /// <summary>
+    /// A click on the frame of a field, beside the text or on its prefix or unit, is a click on the field: the EDIT is
+    /// only as tall as a line of text.
+    /// </summary>
+    private void FocusFieldAt(int x, int y)
+    {
+        foreach (TextField field in _fields)
+        {
+            RECT frame = field.Frame;
+            if (!_hidden.Contains(field.Edit) && x >= frame.left && x < frame.right && y >= frame.top && y < frame.bottom)
+            {
+                PInvoke.SetFocus(field.Edit);
+                return;
+            }
+        }
+    }
+
+    private void LayoutPanel(ref Canvas measure)
     {
         _panelTexts.Clear();
         _tracks.Clear();
         var visible = new HashSet<HWND>();
-        int left = _inspector.left;
-        int width = _inspector.right - _inspector.left;
-        _eyebrow = Rect(left, _inspector.top, width, S(16));
-        _title = Rect(left, _eyebrow.bottom + S(2), width, S(24));
-        _separator = default;
-
-        if (_editor.Selected >= 0)
+        if (_panelOpen)
         {
-            StepRow row = _editor.Rows[_editor.Selected];
-            StepKind kind = StepDefaults.KindOf(row.Step);
-            StepForm? form = _form;
-            IReadOnlyList<InspectorRow> rows = _editor.SelectedCount > 1 ? InspectorLayout.SelectionRows()
-                : InspectorLayout.Rows(kind,
-                    form?.Hold ?? HoldTargetKind.Keys, form?.Position ?? PositionMode.Cursor, form?.Repeat ?? RepeatMode.Count,
-                    form?.HasDuration ?? false, _error is not null, blockEnd: form is null);
-            var choices = new Queue<Choice>(form is null ? [] : ChoicesFor(kind, form));
-
-            int top = _inspector.top;
-            foreach (InspectorRow inspectorRow in rows)
+            LayoutHeader(ref measure, visible);
+            IReadOnlyList<PanelCell> cells = _editor.SelectedCount > 1 ? StepPanelLayout.Several
+                : _form is null ? StepPanelLayout.BlockEnd
+                : StepPanelLayout.For(_form);
+            foreach (PanelCell cell in cells)
             {
-                RECT rect = Rect(left, top, width, S(InspectorLayout.Height(inspectorRow)));
-                switch (inspectorRow)
-                {
-                    case InspectorRow.Choice:
-                        PlaceChoice(choices.Dequeue(), rect, ref measure, visible);
-                        break;
-                    case InspectorRow.Pair:
-                        int half = (width - S(InspectorLayout.Gap)) / 2;
-                        PlaceChoice(new Choice(Strings.InspectorHoldMouse, [_mouseButtonSelect]),
-                            Rect(left, top, half, rect.bottom - top), ref measure, visible);
-                        PlaceChoice(new Choice(Strings.InspectorAction, [_clickActionSelect]),
-                            Rect(rect.right - half, top, half, rect.bottom - top), ref measure, visible);
-                        break;
-                    case InspectorRow.KeyCapture:
-                        PlaceKeyCapture(rect, visible);
-                        break;
-                    case InspectorRow.Number:
-                        PlaceNumber(form!, rect, ref measure, visible);
-                        break;
-                    case InspectorRow.Coordinates:
-                        PlaceCoordinates(rect, ref measure, visible);
-                        break;
-                    case InspectorRow.Text:
-                        PlaceText(rect, ref measure, visible);
-                        break;
-                    case InspectorRow.Summary:
-                        string summary = _editor.SelectedCount > 1 ? Strings.EditorSelectionHelp : RepeatSummary((RepeatStep)row.Step);
-                        _panelTexts.Add(new PanelText(summary, rect, PanelTextStyle.Help));
-                        break;
-                    case InspectorRow.Error:
-                        _panelTexts.Add(new PanelText(_error ?? string.Empty, rect, PanelTextStyle.Error));
-                        break;
-                    case InspectorRow.Separator:
-                        _separator = Rect(left, top, width, Math.Max(1, S(1)));
-                        break;
-                    case InspectorRow.Actions:
-                        int duplicateWidth = ButtonPainter.Width(ref measure, _duplicate, _fonts, _dpi);
-                        Place(_duplicate.Hwnd, Rect(left, top, duplicateWidth, S(ButtonHeight)));
-                        int deleteWidth = ButtonPainter.Width(ref measure, _delete, _fonts, _dpi);
-                        Place(_delete.Hwnd, Rect(left + duplicateWidth + S(8), top, deleteWidth, S(ButtonHeight)));
-                        visible.Add(_duplicate.Hwnd);
-                        visible.Add(_delete.Hwnd);
-                        break;
-                }
-
-                top = rect.bottom + S(InspectorLayout.Gap);
+                PlaceCell(cell, ref measure, visible);
             }
         }
 
-        foreach (HWND hwnd in _panelControls.Append(_duplicate.Hwnd).Append(_delete.Hwnd))
+        foreach (HWND hwnd in _panelControls)
         {
             bool show = visible.Contains(hwnd);
             if (show == _hidden.Contains(hwnd))
             {
-                PInvoke.ShowWindow(hwnd, show ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
+                // Marked first: hiding the focused control moves the focus, which may lay the panel out again.
                 if (show)
                 {
                     _hidden.Remove(hwnd);
@@ -623,153 +646,215 @@ internal sealed unsafe partial class EditorWindow
                 {
                     _hidden.Add(hwnd);
                 }
+
+                PInvoke.ShowWindow(hwnd, show ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
             }
         }
     }
 
-    /// <summary>The choice rows of a panel, top to bottom; <see cref="InspectorLayout.Rows"/> decides how many.</summary>
-    private Choice[] ChoicesFor(StepKind kind, StepForm form)
+    /// <summary>What is selected on the left; Duplikat, Hapus and ✕ on the right.</summary>
+    private void LayoutHeader(ref Canvas measure, HashSet<HWND> visible)
     {
-        var hold = new Choice(Strings.InspectorHold, _holdSegments);
-        var position = new Choice(Strings.InspectorPosition, _positionSegments);
-        return kind switch
+        int top = _panelTop + S(StepPanelLayout.HeaderTop);
+        int height = S(StepPanelLayout.HeaderHeight);
+        int left = S(SidePadding);
+        int right = S(SidePadding + StepPanelLayout.Width);
+        foreach (OwnerButton button in new[] { _dismiss, _delete, _duplicate })
         {
-            StepKind.Click => [position],
-            StepKind.Scroll => [new Choice(Strings.InspectorDirection, _directionSegments), position],
-            // The offered actions are the first ones of the enum, and the segments are in its order.
-            StepKind.Key => [new Choice(Strings.InspectorAction, _keyActionSegments[..form.OfferedKeyActions.Count])],
-            StepKind.HoldWhile when form.Hold == HoldTargetKind.Keys => [hold],
-            StepKind.HoldWhile => [hold, new Choice(Strings.InspectorHoldMouse, [_mouseButtonSelect]), position],
-            StepKind.Repeat => [new Choice(Strings.InspectorRepeat, _repeatSegments)],
-            _ => [],
-        };
-    }
-
-    /// <summary>A label, and below it a select or a segmented track.</summary>
-    private void PlaceChoice(Choice choice, RECT rect, ref Canvas measure, HashSet<HWND> visible)
-    {
-        int width = rect.right - rect.left;
-        _panelTexts.Add(new PanelText(choice.Label, Rect(rect.left, rect.top, width, S(16)), PanelTextStyle.Label));
-        RECT control = Rect(rect.left, rect.top + S(24), width, S(FieldHeight));
-        if (choice.Controls is [{ Kind: ButtonKind.Select } select])
-        {
-            Place(select.Hwnd, control);
-            visible.Add(select.Hwnd);
-            return;
+            int width = button == _dismiss ? height : ButtonPainter.Width(ref measure, button, _fonts, _dpi, HeaderButtonPadding);
+            right -= width;
+            Show(button.Hwnd, Rect(right, top, width, height), visible);
         }
 
-        _tracks.Add(control);
-        int inner = width - 2 * S(TrackInset);
-        int[] ends = SegmentEnds(choice.Controls, inner, ref measure);
-        for (int i = 0; i < choice.Controls.Length; i++)
+        StepRow row = _editor.Rows[_editor.Selected];
+        bool several = _editor.SelectedCount > 1;
+        _title = several
+            ? Format(Strings.EditorSelectedSteps, StepText.Group(_editor.SelectedCount))
+            : StepText.KindName(StepDefaults.KindOf(row.Step));
+        _titleRect = Rect(left, top, Math.Min(measure.MeasureWidth(_title, _fonts.BodyStrong) + S(2), right - left), height);
+        if (!several)
         {
-            int start = i == 0 ? 0 : ends[i - 1];
-            Place(choice.Controls[i].Hwnd, Rect(control.left + S(TrackInset) + start, control.top + S(TrackInset), ends[i] - start,
-                S(FieldHeight) - 2 * S(TrackInset)));
-            visible.Add(choice.Controls[i].Hwnd);
+            string which = row.IsBlockEnd ? Strings.EditorBlockEnd : Format(Strings.EditorStepNumber, StepText.Group(row.Number));
+            _panelTexts.Add(new PanelText(which,
+                new RECT { left = _titleRect.right + S(6), top = top, right = right - S(4), bottom = top + height }, PanelTextStyle.Line));
         }
     }
 
-    /// <summary>
-    /// Where each segment of a track ends. The segments are equally wide, unless a label needs more than its share:
-    /// then every label gets the same space around it, so none is cut.
-    /// </summary>
-    private int[] SegmentEnds(OwnerButton[] segments, int width, ref Canvas measure)
+    private void Show(HWND hwnd, RECT rect, HashSet<HWND> visible)
     {
+        Place(hwnd, rect);
+        visible.Add(hwnd);
+    }
+
+    private void PlaceCell(PanelCell cell, ref Canvas measure, HashSet<HWND> visible)
+    {
+        // Both edges from their own design position, so cells of different rows line up at every scale.
+        int left = S(SidePadding + cell.Left);
+        int right = S(SidePadding + cell.Left + cell.Width);
+        int labelTop = _panelTop + S(StepPanelLayout.LabelTop + (cell.Row * StepPanelLayout.RowStep));
+        int top = _panelTop + S(StepPanelLayout.FieldTop + (cell.Row * StepPanelLayout.RowStep));
+        var label = new RECT { left = left, top = labelTop, right = right, bottom = labelTop + S(StepPanelLayout.LabelHeight) };
+        var control = new RECT { left = left, top = top, right = right, bottom = top + S(StepPanelLayout.FieldHeight) };
+        void Label(string text) => _panelTexts.Add(new PanelText(text, label, PanelTextStyle.Line));
+        void Help(string text) =>
+            _panelTexts.Add(new PanelText(text, label with { bottom = label.top + S(2 * StepPanelLayout.LabelHeight) }, PanelTextStyle.Wrapped));
+
+        switch (cell.Field)
+        {
+            case PanelField.HoldTarget:
+                Label(Strings.InspectorHold);
+                PlaceSegments(_holdSegments, control, ref measure, visible);
+                break;
+
+            case PanelField.RepeatMode:
+                Label(Strings.InspectorRepeat);
+                PlaceSegments(_repeatSegments, control, ref measure, visible);
+                break;
+
+            case PanelField.Direction:
+                Label(Strings.InspectorDirection);
+                PlaceSegments(_directionSegments, control, ref measure, visible);
+                break;
+
+            case PanelField.Keys:
+                Label(Strings.InspectorKey);
+                int listLeft = right - S(StepPanelLayout.KeyListWidth);
+                Show(_keyCapture.Hwnd, control with { right = listLeft }, visible);
+                Show(_keyList.Hwnd, control with { left = listLeft }, visible);
+                break;
+
+            case PanelField.MouseButton:
+                Label(Strings.InspectorButton);
+                Show(_mouseButtonSelect.Hwnd, control, visible);
+                break;
+
+            case PanelField.KeyAction:
+                // The offered actions are the first ones of the enum, and the segments are in its order.
+                Label(Strings.InspectorAction);
+                PlaceSegments(_keyActionSegments[.._form!.OfferedKeyActions.Count], control, ref measure, visible);
+                break;
+
+            case PanelField.ClickAction:
+                Label(Strings.InspectorAction);
+                Show(_clickActionSelect.Hwnd, control, visible);
+                break;
+
+            case PanelField.Ticks:
+                Label(Strings.InspectorTicks);
+                PlaceField(_ticks, control, ref measure, visible);
+                break;
+
+            case PanelField.Rounds:
+                Label(Strings.InspectorRounds);
+                PlaceField(_repeatCount, control, ref measure, visible);
+                break;
+
+            case PanelField.Duration:
+                Label(Strings.InspectorDuration);
+                PlaceField(_duration, control, ref measure, visible);
+                break;
+
+            case PanelField.Unit:
+                Show(_unitSelect.Hwnd, control, visible);
+                break;
+
+            case PanelField.Position:
+                Label(Strings.InspectorPosition);
+                Show(_positionSelect.Hwnd, control, visible);
+                break;
+
+            case PanelField.X:
+                if (_form!.Kind == StepKind.Move)
+                {
+                    Label(Strings.InspectorPosition); // No choice before it that has the label.
+                }
+
+                PlaceField(_x, control, ref measure, visible);
+                break;
+
+            case PanelField.Y:
+                PlaceField(_y, control, ref measure, visible);
+                break;
+
+            case PanelField.Pick:
+                Show(_pick.Hwnd, control, visible);
+                break;
+
+            case PanelField.Text:
+                Label(Strings.InspectorText);
+                _panelTexts.Add(new PanelText(Strings.InspectorTextHelp, label, PanelTextStyle.Right));
+                FieldPainter.Place(_text, control with { bottom = top + S(StepPanelLayout.TextHeight) }, ref measure, _fonts, _dpi,
+                    multiline: true);
+                visible.Add(_text.Edit);
+                break;
+
+            case PanelField.DurationHelp:
+                string help = DurationHelp(_form!);
+                int height = measure.MeasureHeight(help, _fonts.Small, right - left);
+                int helpTop = top + Math.Max(0, (S(StepPanelLayout.FieldHeight) - height) / 2);
+                _panelTexts.Add(new PanelText(help, control with { top = helpTop, bottom = helpTop + height }, PanelTextStyle.Wrapped));
+                break;
+
+            case PanelField.KeyHelp:
+                string hotkeys = string.Join(", ", _host.Hotkeys.ToDictionary().Values);
+                Help(string.Format(CultureInfo.CurrentCulture, Strings.KeyCaptureHelp, hotkeys));
+                break;
+
+            case PanelField.Summary:
+                Label(RepeatSummary((RepeatStep)_editor.Rows[_editor.Selected].Step));
+                break;
+
+            case PanelField.SelectionHelp:
+                Help(Strings.EditorSelectionHelp);
+                break;
+
+            case PanelField.BlockEndHelp:
+                Help(Strings.EditorBlockEndHelp);
+                break;
+        }
+    }
+
+    private void PlaceField(TextField field, RECT frame, ref Canvas measure, HashSet<HWND> visible)
+    {
+        FieldPainter.Place(field, frame, ref measure, _fonts, _dpi);
+        visible.Add(field.Edit);
+    }
+
+    /// <summary>Segments side by side on one track.</summary>
+    private void PlaceSegments(OwnerButton[] segments, RECT track, ref Canvas measure, HashSet<HWND> visible)
+    {
+        _tracks.Add(track);
+
         // The chosen label is the bold one, so every label is measured as if it were chosen.
         var labels = new int[segments.Length];
-        int widest = 0;
-        int total = 0;
         for (int i = 0; i < segments.Length; i++)
         {
             labels[i] = measure.MeasureWidth(segments[i].Text, _fonts.BodyStrong);
-            widest = Math.Max(widest, labels[i]);
-            total += labels[i];
         }
 
-        bool equal = widest + 2 * S(8) <= width / segments.Length;
-        var ends = new int[segments.Length];
-        int used = 0;
+        int inset = S(TrackInset);
+        int[] ends = SegmentTrack.Ends(labels, track.right - track.left - (2 * inset), S(SegmentSpace));
+        int start = 0;
         for (int i = 0; i < segments.Length; i++)
         {
-            used += labels[i];
-            ends[i] = equal ? width * (i + 1) / segments.Length : used + (width - total) * (i + 1) / segments.Length;
+            Show(segments[i].Hwnd, new RECT
+            {
+                left = track.left + inset + start, top = track.top + inset,
+                right = track.left + inset + ends[i], bottom = track.bottom - inset,
+            }, visible);
+            start = ends[i];
         }
-
-        return ends;
     }
 
-    private void PlaceKeyCapture(RECT rect, HashSet<HWND> visible)
-    {
-        int width = rect.right - rect.left;
-        _panelTexts.Add(new PanelText(Strings.KeyCaptureLabel, Rect(rect.left, rect.top, width, S(16)), PanelTextStyle.Label));
-        Place(_keyCapture.Hwnd, Rect(rect.left, rect.top + S(24), width, S(KeyFieldHeight)));
-        string hotkeys = string.Join(", ", _host.Hotkeys.ToDictionary().Values);
-        _panelTexts.Add(new PanelText(string.Format(CultureInfo.CurrentCulture, Strings.KeyCaptureHelp, hotkeys), Rect(rect.left, rect.top + S(76), width, S(32)), PanelTextStyle.HelpWrapped));
-        Place(_keyList.Hwnd, Rect(rect.left, rect.top + S(116), width, S(FieldHeight)));
-        visible.Add(_keyCapture.Hwnd);
-        visible.Add(_keyList.Hwnd);
-    }
+    private static string DurationHelp(StepForm form) => form.Kind == StepKind.Wait
+        ? Strings.InspectorWaitHelp
+        : Format(Strings.InspectorHoldHelp, form.Keys);
 
-    /// <summary>Label and help on the left, the number field (and its unit) on the right.</summary>
-    private void PlaceNumber(StepForm form, RECT rect, ref Canvas measure, HashSet<HWND> visible)
-    {
-        (string label, string help, TextField field, int fieldWidth, OwnerButton? unit) = form.Kind switch
-        {
-            StepKind.Wait => (Strings.InspectorDuration, Strings.InspectorWaitHelp, _duration, DurationFieldWidth, _unitSelect),
-            StepKind.Key or StepKind.Click => (Strings.InspectorDuration,
-                StepText.Capitalize(Format(Strings.InspectorHoldHelp, StepText.Target(HeldBy(form)))),
-                _duration, DurationFieldWidth, _unitSelect),
-            StepKind.Scroll => (Strings.InspectorTicks, Strings.InspectorTicksHelp, _ticks, TicksFieldWidth, (OwnerButton?)null),
-            _ => (Strings.InspectorRounds, Strings.InspectorRoundsHelp, _repeatCount, RoundsFieldWidth, null),
-        };
-
-        int top = rect.top + (rect.bottom - rect.top - S(FieldHeight)) / 2;
-        int right = rect.right;
-        if (unit is not null)
-        {
-            Place(unit.Hwnd, Rect(right - S(UnitWidth), top, S(UnitWidth), S(FieldHeight)));
-            visible.Add(unit.Hwnd);
-            right -= S(UnitWidth) + S(8);
-        }
-
-        FieldPainter.Place(field, Rect(right - S(fieldWidth), top, S(fieldWidth), S(FieldHeight)), ref measure, _fonts, _dpi);
-        visible.Add(field.Edit);
-
-        int textWidth = right - S(fieldWidth) - S(12) - rect.left;
-        _panelTexts.Add(new PanelText(label, Rect(rect.left, rect.top, textWidth, S(16)), PanelTextStyle.Label));
-        _panelTexts.Add(new PanelText(help, Rect(rect.left, rect.top + S(20), textWidth, S(16)), PanelTextStyle.Help));
-    }
-
-    private static HoldTarget HeldBy(StepForm form) =>
-        form.Kind == StepKind.Key ? new HeldKeys(form.Keys) : new HeldMouseButton(form.Button, null);
-
-    /// <summary>X, Y and "Pilih di layar" side by side.</summary>
-    private void PlaceCoordinates(RECT rect, ref Canvas measure, HashSet<HWND> visible)
-    {
-        int pickWidth = ButtonPainter.Width(ref measure, _pick, _fonts, _dpi);
-        int fieldWidth = (rect.right - rect.left - pickWidth - 2 * S(8)) / 2;
-        int height = S(FieldHeight);
-        FieldPainter.Place(_x, Rect(rect.left, rect.top, fieldWidth, height), ref measure, _fonts, _dpi);
-        FieldPainter.Place(_y, Rect(rect.left + fieldWidth + S(8), rect.top, fieldWidth, height), ref measure, _fonts, _dpi);
-        Place(_pick.Hwnd, Rect(rect.right - pickWidth, rect.top, pickWidth, height));
-        visible.Add(_x.Edit);
-        visible.Add(_y.Edit);
-        visible.Add(_pick.Hwnd);
-    }
-
-    private void PlaceText(RECT rect, ref Canvas measure, HashSet<HWND> visible)
-    {
-        int width = rect.right - rect.left;
-        _panelTexts.Add(new PanelText(Strings.InspectorText, Rect(rect.left, rect.top, width, S(16)), PanelTextStyle.Label));
-        FieldPainter.Place(_text, Rect(rect.left, rect.top + S(24), width, S(120)), ref measure, _fonts, _dpi, multiline: true);
-        _panelTexts.Add(new PanelText(Strings.InspectorTextHelp, Rect(rect.left, rect.top + S(152), width, S(16)), PanelTextStyle.Help));
-        visible.Add(_text.Edit);
-    }
-
-    private void PaintPanel(ref Canvas canvas)
+    private void PaintPanel(ref Canvas canvas, RECT client)
     {
         Palette p = _palette;
+        canvas.Fill(client with { top = _panelTop, bottom = _panelTop + Math.Max(1, S(1)) }, p.Border);
+        canvas.Label(_title, _titleRect, _fonts.BodyStrong, p.Foreground);
         foreach (RECT track in _tracks)
         {
             canvas.FillRounded(track, S(8), p.Muted);
@@ -777,20 +862,14 @@ internal sealed unsafe partial class EditorWindow
 
         foreach (PanelText text in _panelTexts)
         {
-            switch (text.Style)
+            if (text.Style == PanelTextStyle.Wrapped)
             {
-                case PanelTextStyle.Label:
-                    canvas.Label(text.Text, text.Rect, _fonts.Small, p.Foreground);
-                    break;
-                case PanelTextStyle.Help:
-                    canvas.Label(text.Text, text.Rect, _fonts.Small, p.MutedForeground);
-                    break;
-                case PanelTextStyle.HelpWrapped:
-                    canvas.Text(text.Text, text.Rect, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_WORDBREAK);
-                    break;
-                default:
-                    canvas.Label(text.Text, text.Rect, _fonts.Small, p.DestructiveText);
-                    break;
+                canvas.Text(text.Text, text.Rect, _fonts.Small, p.MutedForeground, DRAW_TEXT_FORMAT.DT_WORDBREAK);
+            }
+            else
+            {
+                canvas.Label(text.Text, text.Rect, _fonts.Small, p.MutedForeground,
+                    text.Style == PanelTextStyle.Right ? DRAW_TEXT_FORMAT.DT_RIGHT : DRAW_TEXT_FORMAT.DT_LEFT);
             }
         }
 
@@ -801,11 +880,6 @@ internal sealed unsafe partial class EditorWindow
             {
                 FieldPainter.PaintFrame(ref canvas, field, focus == field.Edit, p, _fonts, _dpi);
             }
-        }
-
-        if (_separator.bottom > _separator.top)
-        {
-            canvas.Fill(_separator, p.Border);
         }
     }
 
@@ -874,6 +948,9 @@ internal sealed unsafe partial class EditorWindow
         _ => Strings.InspectorClickUp,
     };
 
+    private static string PositionName(PositionMode mode) =>
+        mode == PositionMode.Fixed ? Strings.InspectorPositionFixed : Strings.InspectorPositionCursor;
+
     private static string UnitName(DurationUnit unit) => unit switch
     {
         DurationUnit.Milliseconds => Strings.DurationMs,
@@ -893,8 +970,6 @@ internal sealed unsafe partial class EditorWindow
         StepFormError.TextEmpty => Strings.StepErrorTextEmpty,
         _ => Strings.StepErrorTextTooLong,
     };
-
-    private readonly record struct Choice(string Label, OwnerButton[] Controls);
 
     private sealed record PanelText(string Text, RECT Rect, PanelTextStyle Style);
 }

@@ -21,8 +21,6 @@ internal sealed unsafe class Fonts : IDisposable
         Small = Create(12, Regular, dpi);
         SmallStrong = Create(12, Semibold, dpi);
         Tiny = Create(11, Regular, dpi);
-        TinyStrong = Create(11, Semibold, dpi);
-        Title = Create(16, Semibold, dpi);
     }
 
     public uint Dpi { get; }
@@ -41,15 +39,9 @@ internal sealed unsafe class Fonts : IDisposable
     /// <summary>11 px: keyboard key chips.</summary>
     public HFONT Tiny { get; }
 
-    /// <summary>11 px semibold: small capital labels ("LANGKAH 5").</summary>
-    public HFONT TinyStrong { get; }
-
-    /// <summary>16 px semibold: the editor inspector's title.</summary>
-    public HFONT Title { get; }
-
     public void Dispose()
     {
-        foreach (HFONT font in new[] { Body, BodyStrong, Small, SmallStrong, Tiny, TinyStrong, Title })
+        foreach (HFONT font in new[] { Body, BodyStrong, Small, SmallStrong, Tiny })
         {
             PInvoke.DeleteObject(font);
         }

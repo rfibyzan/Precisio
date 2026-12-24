@@ -11,7 +11,6 @@ internal sealed unsafe partial class MainWindow
 {
     private RECT _fileCard;
     private RECT _speedTrack;
-    private RECT _macroWarningBanner;
 
     /// <param name="y">The top of the page, below the tabs.</param>
     private void LayoutMacro(ref Canvas measure, int y)
@@ -43,9 +42,8 @@ internal sealed unsafe partial class MainWindow
         y += S(21);
 
         // Speed: heading with help on the right, then the presets.
-        int helpWidth = measure.MeasureWidth(Strings.SpeedHelp, _fonts.Small) + S(2);
-        AddText(Strings.Speed, Rect(left, y, width - helpWidth - S(12), S(20)), TextStyle.Heading);
-        AddText(Strings.SpeedHelp, Rect(right - helpWidth, y + S(2), helpWidth, S(16)), TextStyle.Help);
+        AddText(Strings.Speed, Rect(left, y, width, S(20)), TextStyle.Heading);
+        AddBesideHeading(Strings.SpeedHelp, y, TextStyle.Help, ref measure);
         y += S(28);
         _speedTrack = Rect(left, y, width, fieldHeight);
         int inner = width - S(6);
@@ -68,35 +66,18 @@ internal sealed unsafe partial class MainWindow
         y += fieldHeight + S(2);
         int afterFor = PlaceRadio(_playForMode, left, y + S(6), ref measure);
         PlaceField(_playMinutes, Rect(afterFor + gap, y, smallField, fieldHeight), ref measure);
-        y += fieldHeight + S(20);
 
-        // Footer
-        _footerLine = Rect(0, y, S(ClientWidth), Math.Max(1, S(1)));
-        y += S(17);
-        _macroWarningBanner = default;
-        if (_macroWarning is { } warning)
-        {
-            int height = BannerHeight(warning, width, ref measure);
-            _macroWarningBanner = Rect(left, y, width, height);
-            y += height + S(12);
-        }
+        LayoutMacroFooter();
+    }
 
-        _messageBanner = default;
-        if (_message is { } message)
-        {
-            int height = BannerHeight(message.Text(), width, ref measure);
-            _messageBanner = Rect(left, y, width, height);
-            y += height + S(12);
-        }
-
-        // Rekam and Putar share the row, as in "Macro / Siap".
-        int half = (width - gap) / 2;
-        Place(_record.Hwnd, Rect(left, y, half, S(40)));
-        Place(_play.Hwnd, Rect(left + half + gap, y, width - half - gap, S(40)));
-        y += S(40) + S(12);
-        _statusRect = Rect(left, y, width, S(24));
-        y += S(24) + S(16);
-        _clientHeight = y;
+    /// <summary>Rekam and Putar share the row, on the Macro tab as in the editor.</summary>
+    private void LayoutMacroFooter()
+    {
+        RECT row = LayoutFooter();
+        int gap = S(8);
+        int half = (row.right - row.left - gap) / 2;
+        Place(_record.Hwnd, row with { right = row.left + half });
+        Place(_play.Hwnd, row with { left = row.left + half + gap });
     }
 
     /// <summary>Lays buttons out in one row: each as wide as its label, plus an equal share of what is left.</summary>
@@ -124,10 +105,6 @@ internal sealed unsafe partial class MainWindow
         Palette p = _palette;
         canvas.FillRounded(_speedTrack, S(8), p.Muted);
         PaintFileCard(ref canvas, _fileCard);
-        if (_macroWarning is { } warning)
-        {
-            PaintBanner(ref canvas, _macroWarningBanner, warning, Tone.Warning);
-        }
     }
 
     private void PaintFileCard(ref Canvas canvas, RECT card)

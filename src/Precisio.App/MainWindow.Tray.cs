@@ -1,4 +1,3 @@
-using Precisio.App.Editor;
 using Precisio.App.Resources;
 using Precisio.App.Ui;
 using Precisio.Core.Recording;
@@ -30,8 +29,6 @@ internal sealed unsafe partial class MainWindow
         if (_minimizeToTray && PInvoke.IsIconic(Handle) && PInvoke.IsWindowVisible(Handle)
             && _tray!.Show(TrayStatusNow()))
         {
-            // The editor and Pengaturan belong to this window: Windows hid them with the minimize, and shows them
-            // with the restore.
             PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_HIDE);
         }
     }
@@ -49,7 +46,6 @@ internal sealed unsafe partial class MainWindow
 
         if (activate)
         {
-            // While Pengaturan is open this window is disabled; Pengaturan is where the keyboard belongs.
             PInvoke.SetForegroundWindow(Handle);
         }
     }
@@ -104,9 +100,11 @@ internal sealed unsafe partial class MainWindow
                 _macroSession?.Stop();
                 break;
             case TrayExitId:
-                if (EditorWindow.Current is not null)
+                // The right click on the icon and the click on this item were recorded too.
+                StopRecording(RecordingCut.MenuOpen);
+                if (_document.IsDirty)
                 {
-                    RevealFromTray(activate: true); // Its "save the changes?" question has to be seen.
+                    RevealFromTray(activate: true); // The "save the changes?" question has to be seen.
                 }
 
                 PInvoke.PostMessage(Handle, PInvoke.WM_CLOSE, 0, 0);

@@ -32,20 +32,20 @@ public sealed class MacroEditor
     /// </summary>
     private readonly HashSet<MoveStep> _openMoves = new(ReferenceEqualityComparer.Instance);
     private Selection? _selection;
+    private IReadOnlyList<StepRow>? _rows;
 
     public MacroEditor(StepList steps)
     {
         Steps = steps ?? throw new ArgumentNullException(nameof(steps));
-        Rows = BuildRows();
         SetSelection(Rows.Count > 0 ? RowSelection(0) : null);
     }
 
     public StepList Steps { get; private set; }
 
-    /// <summary>The rows to draw, rebuilt after every change.</summary>
-    public IReadOnlyList<StepRow> Rows { get; private set; }
+    /// <summary>The rows to draw, built again when first read after a change or <see cref="ReleaseRows"/>.</summary>
+    public IReadOnlyList<StepRow> Rows => _rows ??= BuildRows();
 
-    /// <summary>The active row: the one selected or extended to last. -1 only when there are no rows.</summary>
+    /// <summary>The active row: the one selected or extended to last. -1 when nothing is selected.</summary>
     public int Selected { get; private set; }
 
     /// <summary>The first selected row, or -1.</summary>
@@ -75,6 +75,15 @@ public sealed class MacroEditor
         CheckRow(row);
         SetSelection(RowSelection(row));
     }
+
+    /// <summary>Selects nothing. Commands on steps then do nothing, and new steps go to the end.</summary>
+    public void ClearSelection() => SetSelection(null);
+
+    /// <summary>
+    /// Lets go of <see cref="Rows"/> while nobody draws them: the rows of a long recording take megabytes. The
+    /// selection and the folds stay, so the rows come back the same.
+    /// </summary>
+    public void ReleaseRows() => _rows = null;
 
     /// <summary>The steps a row stands for: one step, or every step of a folded run of moves.</summary>
     private Selection RowSelection(int row)
@@ -382,7 +391,7 @@ public sealed class MacroEditor
                 }
             }
 
-            Rows = BuildRows();
+            _rows = null;
             SetSelection(folded ? new Selection(selected.Parent, run.First, run.Last, false) : selected);
             return true;
         }
@@ -401,7 +410,7 @@ public sealed class MacroEditor
             _folded.Remove(block);
         }
 
-        Rows = BuildRows();
+        _rows = null;
         SetSelection(selected with { IsBlockEnd = false });
         return true;
     }
@@ -534,7 +543,7 @@ public sealed class MacroEditor
             Steps = op.ApplyTo(Steps);
         }
 
-        Rows = BuildRows();
+        _rows = null;
     }
 
     private IReadOnlyList<StepRow> BuildRows() => StepRows.Build(Steps,
@@ -632,7 +641,7 @@ public sealed class MacroEditor
 
         if (changed)
         {
-            Rows = BuildRows();
+            _rows = null;
         }
     }
 
@@ -661,7 +670,7 @@ public sealed class MacroEditor
 
         if (changed)
         {
-            Rows = BuildRows();
+            _rows = null;
         }
     }
 

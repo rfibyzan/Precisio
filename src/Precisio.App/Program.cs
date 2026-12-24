@@ -1,5 +1,4 @@
 using Precisio.App.Resources;
-using Precisio.App.Editor;
 using Precisio.App.Ui;
 using Precisio.Core.Input;
 using Precisio.Core.Settings;
@@ -62,17 +61,16 @@ internal static unsafe class Program
                 continue;
             }
 
-            if (EditorWindow.TranslateShortcut(&message))
+            if (window.PreTranslate(&message))
             {
                 continue;
             }
 
-            // Gives the main window (Pengaturan included) and the editor dialog-style keyboard handling: Tab,
+            // Gives the main window, with the editor and Pengaturan in it, dialog-style keyboard handling: Tab,
             // Shift+Tab, Enter, Esc, arrows within a group. Not the location picker: it reads Esc itself, which the
             // dialog manager would turn into IDCANCEL.
             HWND root = PInvoke.GetAncestor(message.hwnd, GET_ANCESTOR_FLAGS.GA_ROOT);
-            bool dialogLike = root == window.Handle || (EditorWindow.Current is { } editor && root == editor.Handle);
-            if (dialogLike && PInvoke.IsDialogMessage(root, &message))
+            if (root == window.Handle && PInvoke.IsDialogMessage(root, &message))
             {
                 continue;
             }

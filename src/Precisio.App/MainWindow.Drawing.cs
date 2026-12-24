@@ -16,17 +16,25 @@ namespace Precisio.App;
 internal sealed unsafe partial class MainWindow
 {
     private const int ClientWidth = 400;
+
+    /// <summary>One height for every page, with or without a message: the window never changes size.</summary>
+    private const int ClientHeight = 662;
     private const int Padding = 16;
     private const int ContentWidth = ClientWidth - 2 * Padding;
+
+    // The bottom of every page with a run button.
+    private const int FooterTop = 553;
+    private const int RunButtonTop = 570;
+    private const int RunButtonHeight = 40;
+    private const int StatusTop = 616;
+    private const int StatusHeight = 36;
+    private const int BadgeHeight = 24;
 
     private readonly List<TextItem> _texts = [];
     private RECT _tabTrack;
     private RECT _separator;
     private RECT _footerLine;
     private RECT _statusRect;
-    private RECT _warningBanner;
-    private RECT _messageBanner;
-    private int _clientHeight;
 
     private enum TextStyle
     {
@@ -34,11 +42,12 @@ internal sealed unsafe partial class MainWindow
         Label,
         Body,
         Help,
+        Warning,
     }
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
-    private void Layout(bool resizeWindow)
+    private void Layout()
     {
         HDC measureDc = PInvoke.CreateCompatibleDC(default);
         var measure = new Canvas(measureDc);
@@ -51,13 +60,6 @@ internal sealed unsafe partial class MainWindow
             measure.Dispose();
             PInvoke.DeleteDC(measureDc);
         }
-
-        if (resizeWindow)
-        {
-            (int width, int height) = WindowSize();
-            PInvoke.SetWindowPos(Handle, default, 0, 0, width, height,
-                SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        }
     }
 
     private void LayoutWith(ref Canvas measure)
@@ -69,11 +71,18 @@ internal sealed unsafe partial class MainWindow
         int fieldHeight = S(36);
         int smallField = S(104);
         _titleBar!.Layout(S(ClientWidth), _dpi);
-        if (_settingsPage is { } settings)
+        if (_settingsPage is not null)
         {
             // Pengaturan covers everything below the title bar; nothing of the tabs is painted.
-            _tabTrack = _separator = _footerLine = _statusRect = _warningBanner = _messageBanner = default;
-            _clientHeight = _titleBar.Bottom(_dpi) + settings.PageHeight;
+            _tabTrack = _separator = _footerLine = _statusRect = default;
+            return;
+        }
+
+        if (_editorPage is not null)
+        {
+            // The editor covers the tabs; the run buttons and the status row below it stay.
+            _tabTrack = _separator = default;
+            LayoutMacroFooter();
             return;
         }
 
@@ -94,6 +103,11 @@ internal sealed unsafe partial class MainWindow
 
         // Interval
         AddText(Strings.Interval, Rect(left, y, width, S(20)), TextStyle.Heading);
+        if (_showFastIntervalWarning)
+        {
+            AddBesideHeading(Strings.WarningFastInterval, y, TextStyle.Warning, ref measure);
+        }
+
         y += S(28);
         int column = (width - 3 * S(8)) / 4;
         TextField[] parts = [_hours, _minutes, _seconds, _milliseconds];
@@ -105,15 +119,6 @@ internal sealed unsafe partial class MainWindow
         }
 
         y += S(20) + fieldHeight + S(12);
-
-        _warningBanner = default;
-        if (_showFastIntervalWarning)
-        {
-            int height = BannerHeight(Strings.WarningFastInterval, width, ref measure);
-            _warningBanner = Rect(left, y, width, height);
-            y += height + S(12);
-        }
-
         int besideField = width - smallField - S(12);
         AddText(Strings.IntervalJitter, Rect(left, y, besideField, S(20)), TextStyle.Body);
         AddText(Strings.IntervalJitterHelp, Rect(left, y + S(20), besideField, S(16)), TextStyle.Help);
@@ -153,29 +158,21 @@ internal sealed unsafe partial class MainWindow
         PlaceField(_y, Rect(left + coordinate + S(8), y, coordinate, fieldHeight), ref measure);
         PlaceField(_positionJitter, Rect(left + 2 * (coordinate + S(8)), y, jitterWidth, fieldHeight), ref measure);
         Place(_pick.Hwnd, Rect(right - pickWidth, y, pickWidth, fieldHeight));
-        y += fieldHeight + S(20);
+        Place(_start.Hwnd, LayoutFooter());
+    }
 
-        // Footer
-        _footerLine = Rect(0, y, S(ClientWidth), Math.Max(1, S(1)));
-        y += S(17);
-        _messageBanner = default;
-        if (_message is { } message)
-        {
-            int height = BannerHeight(message.Text(), width, ref measure);
-            _messageBanner = Rect(left, y, width, height);
-            y += height + S(12);
-        }
-
-        Place(_start.Hwnd, Rect(left, y, width, S(40)));
-        y += S(40) + S(12);
-        _statusRect = Rect(left, y, width, S(24));
-        y += S(24) + S(16);
-        _clientHeight = y;
+    /// <summary>Places the footer's line and the status row, the same on every page.</summary>
+    /// <returns>Where the run buttons go.</returns>
+    private RECT LayoutFooter()
+    {
+        _footerLine = Rect(0, S(FooterTop), S(ClientWidth), Math.Max(1, S(1)));
+        _statusRect = Rect(S(Padding), S(StatusTop), S(ContentWidth), S(StatusHeight));
+        return Rect(S(Padding), S(RunButtonTop), S(ContentWidth), S(RunButtonHeight));
     }
 
     private (int Width, int Height) WindowSize()
     {
-        var rect = new RECT { right = S(ClientWidth), bottom = _clientHeight };
+        var rect = new RECT { right = S(ClientWidth), bottom = S(ClientHeight) };
         PInvoke.AdjustWindowRectExForDpi(&rect, Style, false, default, _dpi);
         rect.top = 0; // The title bar is client area: no caption above it.
         return (rect.right - rect.left, rect.bottom - rect.top);
@@ -192,14 +189,19 @@ internal sealed unsafe partial class MainWindow
         return x + width;
     }
 
-    private int BannerHeight(string text, int width, ref Canvas measure) =>
-        measure.MeasureHeight(text, _fonts.Small, width - S(12 + 16 + 8 + 12)) + 2 * S(10);
-
     private static void Place(HWND hwnd, RECT rect) =>
         PInvoke.SetWindowPos(hwnd, default, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
 
     private void AddText(string text, RECT rect, TextStyle style) => _texts.Add(new TextItem(text, rect, style));
+
+    /// <summary>Small text at the right end of a heading's line.</summary>
+    /// <param name="y">The top of the heading.</param>
+    private void AddBesideHeading(string text, int y, TextStyle style, ref Canvas measure)
+    {
+        int width = measure.MeasureWidth(text, _fonts.Small) + S(2);
+        AddText(text, Rect(S(Padding) + S(ContentWidth) - width, y + S(2), width, S(16)), style);
+    }
 
     private static RECT Rect(int x, int y, int width, int height) =>
         new() { left = x, top = y, right = x + width, bottom = y + height };
@@ -254,6 +256,18 @@ internal sealed unsafe partial class MainWindow
             return; // The page paints itself.
         }
 
+        if (_editorPage is null)
+        {
+            PaintTab(ref canvas);
+        }
+
+        canvas.Fill(_footerLine, p.Border);
+        PaintStatus(ref canvas, _statusRect);
+    }
+
+    private void PaintTab(ref Canvas canvas)
+    {
+        Palette p = _palette;
         canvas.FillRounded(_tabTrack, S(8), p.Muted);
 
         foreach (TextItem item in _texts)
@@ -262,7 +276,7 @@ internal sealed unsafe partial class MainWindow
             {
                 TextStyle.Heading => (_fonts.BodyStrong, p.Foreground),
                 TextStyle.Body => (_fonts.Body, p.Foreground),
-                TextStyle.Help => (_fonts.Small, p.MutedForeground),
+                TextStyle.Warning => (_fonts.Small, p.Warning),
                 _ => (_fonts.Small, p.MutedForeground),
             };
             canvas.Label(item.Text, item.Rect, font, color);
@@ -281,34 +295,29 @@ internal sealed unsafe partial class MainWindow
         {
             PaintMacroContent(ref canvas);
         }
-        else if (_showFastIntervalWarning)
-        {
-            PaintBanner(ref canvas, _warningBanner, Strings.WarningFastInterval, Tone.Warning);
-        }
 
         canvas.Fill(_separator, p.Border);
-        canvas.Fill(_footerLine, p.Border);
-
-        if (_message is { } message)
-        {
-            PaintBanner(ref canvas, _messageBanner, message.Text(), message.Tone);
-        }
-
-        PaintStatus(ref canvas, _statusRect);
     }
 
-    private void PaintBanner(ref Canvas canvas, RECT rect, string text, Tone tone)
-    {
-        Palette p = _palette;
-        (Rgb fill, Rgb ink) = tone == Tone.Warning
-            ? (p.WarningMuted, p.Warning)
-            : (p.Destructive.Over(p.Background, p.IsDark ? 0.2 : 0.08), p.DestructiveText);
-        canvas.FillRounded(rect, S(6), fill);
+    /// <summary>
+    /// What the status row says instead of how far the last run got: what is wrong in the editor's fields, the last
+    /// message, or else what the macro has to be warned about. <c>null</c> without any, and during a run, when the row
+    /// shows the key that stops it.
+    /// </summary>
+    private Message? StatusMessage() =>
+        IsRunning ? null
+        : _editorPage?.Error is { } error ? new Message(() => error, Tone.Error)
+        : _message ?? (_page == Page.Macro ? _macroWarning : null);
 
-        // Warning sign: a triangle with an exclamation mark.
+    /// <summary>A warning sign and at most two lines of text.</summary>
+    private void PaintMessage(ref Canvas canvas, RECT strip, Message message)
+    {
+        Rgb ink = message.Tone == Tone.Warning ? _palette.Warning : _palette.DestructiveText;
+
+        // A triangle with an exclamation mark.
         float size = S(14);
-        float iconLeft = rect.left + S(12);
-        float iconTop = rect.top + S(10) + S(1);
+        float iconLeft = strip.left;
+        float iconTop = (strip.top + strip.bottom - size) / 2;
         float stroke = Math.Max(1.25f, S(1) * 1.5f);
         canvas.Line(iconLeft + size / 2, iconTop, iconLeft + size, iconTop + size, stroke, ink);
         canvas.Line(iconLeft + size, iconTop + size, iconLeft, iconTop + size, stroke, ink);
@@ -316,18 +325,28 @@ internal sealed unsafe partial class MainWindow
         canvas.Line(iconLeft + size / 2, iconTop + size * 0.4f, iconLeft + size / 2, iconTop + size * 0.65f, stroke, ink);
         canvas.FillCircle(iconLeft + size / 2, iconTop + size * 0.82f, stroke * 0.6f, ink);
 
-        RECT textRect = rect;
-        textRect.left += S(12 + 16 + 8);
-        textRect.right -= S(12);
-        textRect.top += S(10);
-        textRect.bottom -= S(10);
-        canvas.Text(text, textRect, _fonts.Small, ink, DRAW_TEXT_FORMAT.DT_WORDBREAK);
+        string text = message.Text();
+        RECT lines = strip;
+        lines.left += S(14 + 8);
+        int spare = strip.bottom - strip.top - canvas.MeasureHeight(text, _fonts.Small, lines.right - lines.left);
+        lines.top += Math.Max(0, spare / 2);
+        canvas.Text(text, lines, _fonts.Small, ink,
+            DRAW_TEXT_FORMAT.DT_WORDBREAK | DRAW_TEXT_FORMAT.DT_EDITCONTROL | DRAW_TEXT_FORMAT.DT_END_ELLIPSIS);
     }
 
-    private void PaintStatus(ref Canvas canvas, RECT row)
+    private void PaintStatus(ref Canvas canvas, RECT strip)
     {
         Palette p = _palette;
-        canvas.Fill(row, p.Background);
+        canvas.Fill(strip, p.Background);
+        if (StatusMessage() is { } message)
+        {
+            PaintMessage(ref canvas, strip, message);
+            return;
+        }
+
+        RECT row = strip;
+        row.top += (strip.bottom - strip.top - S(BadgeHeight)) / 2;
+        row.bottom = row.top + S(BadgeHeight);
 
         // The tabs are locked during a run, so the tab in front is the one running.
         bool running = IsRunning;
@@ -362,11 +381,14 @@ internal sealed unsafe partial class MainWindow
             canvas.Label(stopLabel, emergency, _fonts.Small, p.MutedForeground);
         }
 
-        // Middle: "1.284 klik · 00:00:06".
+        // Middle: "1.284 klik · 00:00:06", or in the editor "7 langkah · total 12 dtk".
         RECT progress = row;
         progress.left = badgeRect.right + S(12);
         progress.right = emergency.left - S(12);
-        canvas.Label(_page == Page.Macro ? MacroProgressText() : ProgressText(), progress, _fonts.Small, p.MutedForeground);
+        string text = _editorPage is not null && !running ? StepText.Summary(_document.Macro.Steps)
+            : _page == Page.Macro ? MacroProgressText()
+            : ProgressText();
+        canvas.Label(text, progress, _fonts.Small, p.MutedForeground);
     }
 
     private string ProgressText()

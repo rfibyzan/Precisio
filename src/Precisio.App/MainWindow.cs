@@ -6,6 +6,7 @@ using Precisio.Core.Clicking;
 using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
+using Precisio.Core.Macros.Editing;
 using Precisio.Core.Recording;
 using Precisio.Core.Settings;
 using Precisio.Win32;
@@ -53,6 +54,7 @@ internal sealed unsafe partial class MainWindow : Window
     private const uint StatusRefreshMs = 250;
 
     private const int IdOk = 1;
+    private const int IdCancel = 2;
     private const int StaticId = 0xFFFF;
 
     private readonly List<OwnerButton> _buttons = [];
@@ -97,7 +99,6 @@ internal sealed unsafe partial class MainWindow : Window
     private ClickerSession? _lastSession;
     private HotkeyFilter _hotkeys = null!;
     private HotkeyBindings _bindings = HotkeyBindings.Default;
-    private Message? _sharedHotkeyWarning;
 
     /// <summary>The hotkey field capturing keys, read by the hook thread; zero when none is.</summary>
     private nint _captureTarget;
@@ -118,6 +119,14 @@ internal sealed unsafe partial class MainWindow : Window
     /// <summary>How many dialogs or menus with their own message loop are open; see <see cref="Modal{T}"/>.</summary>
     private int _modalDepth;
     private SettingsPage? _settingsPage;
+
+    /// <summary>The macro editor while it is in front of the Macro tab, also under Pengaturan.</summary>
+    private EditorPage? _editorPage;
+
+    /// <summary>The editor's history and selection for <see cref="_document"/>, once it was opened for it.</summary>
+    private EditorSession? _editing;
+
+    /// <summary>What <see cref="StatusMessage"/> shows until a field changes, another page shows or something starts.</summary>
     private Message? _message;
 
     private MainWindow(AppSettings settings)
@@ -168,7 +177,8 @@ internal sealed unsafe partial class MainWindow : Window
         WarnIfHotkeysShared();
 
         // Before the other controls: creation order is the Tab order.
-        _titleBar = new TitleBar(Handle, TitleButtons.Settings | TitleButtons.Pin | TitleButtons.Minimize | TitleButtons.Close,
+        _titleBar = new TitleBar(Handle,
+            TitleButtons.Back | TitleButtons.Settings | TitleButtons.Pin | TitleButtons.Minimize | TitleButtons.Close,
             resizable: false, firstId: 50, OnTitleButton)
         {
             Title = Strings.AppTitle,
@@ -179,7 +189,10 @@ internal sealed unsafe partial class MainWindow : Window
 
         UpdateEnabledState();
         UpdateFastIntervalWarning();
-        Layout(resizeWindow: true);
+        Layout();
+        (int width, int height) = WindowSize();
+        PInvoke.SetWindowPos(Handle, default, 0, 0, width, height,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         RestorePosition();
         if (_settings.AlwaysOnTop)
         {
@@ -191,8 +204,9 @@ internal sealed unsafe partial class MainWindow : Window
     {
         if (message is PInvoke.WM_LBUTTONDOWN or PInvoke.WM_NCLBUTTONDOWN)
         {
-            // A click on the title bar, outside Pengaturan's hotkey field, cancels its capture too.
+            // A click outside a key field cancels its capture, also here, where the click moves no focus.
             _settingsPage?.CancelCapture();
+            _editorPage?.CancelCapture();
         }
 
         if (_titleBar is not null && _titleBar.TryHandleMessage(message, wParam, lParam, out LRESULT handled))
@@ -313,11 +327,8 @@ internal sealed unsafe partial class MainWindow : Window
                 return default;
 
             case EditorGoneMessage:
-                EditorWindow.ReturnMemory();
+                EditorPage.ReturnMemory();
                 return default;
-
-            case PInvoke.WM_CLOSE when EditorWindow.Current is { } editor && !editor.Close():
-                return default; // The user kept the editor open, and its unsaved changes.
 
             case PInvoke.WM_ENDSESSION when wParam.Value != 0:
                 // Logoff or shutdown ends the process without WM_CLOSE.
@@ -325,13 +336,7 @@ internal sealed unsafe partial class MainWindow : Window
                 return default;
 
             case PInvoke.WM_CLOSE:
-                _settingsPage?.Cancel();
-                SettingsStorage.TrySave(CurrentSettings());
-                _session?.StopAndWait();
-                _macroSession?.StopAndWait();
-                _recording?.Stop(RecordingCut.None); // Closing drops the recording with the window.
-                _recording = null;
-                PInvoke.DestroyWindow(Handle);
+                CloseWindow();
                 return default;
 
             case PInvoke.WM_DESTROY:
@@ -344,6 +349,42 @@ internal sealed unsafe partial class MainWindow : Window
         }
 
         return base.OnMessage(message, wParam, lParam);
+    }
+
+    /// <summary>Closes Precisio, unless the user keeps it open to save the macro.</summary>
+    private void CloseWindow()
+    {
+        // An open dialog pumps messages, so a close from the taskbar gets here behind it: answer the dialog first.
+        // Pengaturan counts as one of them, but closes with the window.
+        if (_modalDepth > (_settingsPage is null ? 0 : 1))
+        {
+            return;
+        }
+
+        // Nothing may run behind the question, and a recording is part of what it asks about.
+        StopRecording(RecordingCut.WindowClose);
+        _session?.StopAndWait();
+        _macroSession?.StopAndWait();
+        _editorPage?.CommitFocusedField();
+        if (_document.IsDirty)
+        {
+            if (PInvoke.IsIconic(Handle) || !PInvoke.IsWindowVisible(Handle))
+            {
+                PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_RESTORE); // The question has to be seen.
+            }
+
+            if (!ConfirmDiscard())
+            {
+                return;
+            }
+        }
+
+        _settingsPage?.Cancel();
+        SettingsStorage.TrySave(CurrentSettings());
+        EditorPage? page = _editorPage;
+        _editorPage = null;
+        page?.Close();
+        PInvoke.DestroyWindow(Handle);
     }
 
     private void CreateControls()
@@ -376,7 +417,7 @@ internal sealed unsafe partial class MainWindow : Window
         _positionJitter = AddField(AutoClickerField.PositionJitter, () => Strings.PositionJitterField, saved.PositionJitter, () => Strings.SuffixPlusMinusPx, digitsOnly: true);
         _pick = AddButton(ButtonKind.Outline, () => Strings.Pick);
 
-        _start = AddButton(ButtonKind.Primary, () => Strings.Start);
+        _start = AddButton(ButtonKind.Primary, () => _session is not null ? Strings.Stop : Strings.Start);
         _start.Hint = _bindings.StartStop?.ToString();
         SyncChoiceButtons();
 
@@ -436,6 +477,20 @@ internal sealed unsafe partial class MainWindow : Window
                 return;
             }
 
+            if (_editorPage is { } editor)
+            {
+                if (focus == _record.Hwnd || focus == _play.Hwnd)
+                {
+                    PInvoke.SendMessage(focus, Native.BM_CLICK, 0, 0);
+                }
+                else
+                {
+                    editor.PressEnter();
+                }
+
+                return;
+            }
+
             // Enter in a field.
             if (!IsRunning)
             {
@@ -447,6 +502,16 @@ internal sealed unsafe partial class MainWindow : Window
                 {
                     StartOrStop();
                 }
+            }
+
+            return;
+        }
+
+        if (id == IdCancel)
+        {
+            if (_settingsPage is null)
+            {
+                _editorPage?.PressEscape();
             }
 
             return;
@@ -492,6 +557,7 @@ internal sealed unsafe partial class MainWindow : Window
         else if (button == _repeatUntilStopped || button == _repeatCountMode)
         {
             _repeatMode = button == _repeatCountMode ? RepeatMode.Count : RepeatMode.UntilStopped;
+            ClearMessage();
             SyncChoiceButtons();
             UpdateEnabledState();
             if (_repeatMode == RepeatMode.Count)
@@ -502,6 +568,7 @@ internal sealed unsafe partial class MainWindow : Window
         else if (button == _positionCursor || button == _positionFixed)
         {
             _positionMode = button == _positionFixed ? PositionMode.Fixed : PositionMode.Cursor;
+            ClearMessage();
             SyncChoiceButtons();
             UpdateEnabledState();
         }
@@ -529,14 +596,7 @@ internal sealed unsafe partial class MainWindow : Window
                     InvalidateField(field);
                 }
 
-                // The error described what was typed before; it is stale now.
-                if (_message is { Tone: Tone.Error })
-                {
-                    _message = null;
-                    Layout(resizeWindow: true);
-                    RedrawAll();
-                }
-
+                ClearMessage();
                 if (field.Page == Page.Macro)
                 {
                     InvalidateStatus(); // "Putaran 0 dari N" follows the count.
@@ -625,7 +685,6 @@ internal sealed unsafe partial class MainWindow : Window
             FieldError first = result.Errors[0];
             RevealFromTray(activate: false); // Started by a hotkey from the tray: the error must be seen.
             _message = new Message(() => ErrorText(first), Tone.Error);
-            Layout(resizeWindow: true);
             RedrawAll();
             PInvoke.SetFocus(_fields.First(f => f.Field.Equals(first.Field)).Edit);
             return;
@@ -633,29 +692,37 @@ internal sealed unsafe partial class MainWindow : Window
 
         _message = null;
         _session = ClickerSession.Start(settings, () => PInvoke.PostMessage(Handle, ClickerFinishedMessage, 0, 0));
-        BeginRun(_start);
+        BeginRun();
     }
 
     /// <summary>
     /// Brings the tab of a run about to start to the front: a hotkey can start either tool from either tab, and the
-    /// tabs lock during a run, so its Stop button, status and any field error must be on the tab in view.
+    /// tabs lock during a run, so its Stop button, status and any field error must be on the tab in view. The editor
+    /// closes for it.
     /// </summary>
     private void ShowRunPage(Page page)
     {
+        CloseEditor();
         if (page == _page)
         {
             return;
         }
 
-        if (_message is { Tone: Tone.Error })
-        {
-            _message = null;
-        }
-
+        ClearMessage();
         ShowPage(page);
         UpdateEnabledState();
-        Layout(resizeWindow: true);
+        Layout();
         RedrawAll();
+    }
+
+    /// <summary>Drops the last message: it was about something that has changed since.</summary>
+    private void ClearMessage()
+    {
+        if (_message is not null)
+        {
+            _message = null;
+            InvalidateStatus();
+        }
     }
 
     /// <summary>Shows a dialog or menu that runs its own message loop; hotkeys do not start a run meanwhile.</summary>
@@ -673,7 +740,7 @@ internal sealed unsafe partial class MainWindow : Window
     }
 
     /// <summary>Arms the emergency stop and the status refresh for a run that just started.</summary>
-    private void BeginRun(OwnerButton runButton)
+    private void BeginRun()
     {
         // Esc stops everything from anywhere, but only while something runs: it is too common a key to hold otherwise.
         _hotkeys.EmergencyArmed = true;
@@ -695,25 +762,16 @@ internal sealed unsafe partial class MainWindow : Window
         }
 
         PInvoke.SetTimer(Handle, StatusTimer, StatusRefreshMs, null);
-
-        runButton.Danger = true;
-        SetButtonText(runButton, Strings.Stop);
         UpdateEnabledState();
-        Layout(resizeWindow: true);
-        RedrawAll();
     }
 
     /// <summary>Disarms what <see cref="BeginRun"/> armed, once the run's session is cleared.</summary>
-    private void EndRun(OwnerButton runButton, string idleText)
+    private void EndRun()
     {
         PInvoke.KillTimer(Handle, StatusTimer);
         _hotkeys.EmergencyArmed = false;
         UnregisterEmergencyFallback();
-
-        runButton.Danger = false;
-        SetButtonText(runButton, idleText);
         UpdateEnabledState();
-        RedrawAll();
     }
 
     private void UnregisterEmergencyFallback()
@@ -733,7 +791,7 @@ internal sealed unsafe partial class MainWindow : Window
 
         _session = null;
         _lastSession = session;
-        EndRun(_start, Strings.Start);
+        EndRun();
 
         if (session.Failure is InputInjectionFailedException)
         {
@@ -769,7 +827,7 @@ internal sealed unsafe partial class MainWindow : Window
         if (show != _showFastIntervalWarning)
         {
             _showFastIntervalWarning = show;
-            Layout(resizeWindow: true);
+            Layout();
             RedrawAll();
         }
     }
@@ -788,6 +846,10 @@ internal sealed unsafe partial class MainWindow : Window
                 _ => true,
             };
             SetEnabled(field.Edit, enabled);
+            if (idle && !enabled)
+            {
+                field.SetError(null); // Another choice left it out, so it no longer matters.
+            }
         }
 
         foreach (OwnerButton button in _buttons)
@@ -797,15 +859,27 @@ internal sealed unsafe partial class MainWindow : Window
                 : button == _record ? _session is null && _macroSession is null
                 : button == _play ? _session is null && _recording is null && _document.Macro.Steps.Count > 0
                 : button == _macroSave ? idle && _document.CanSave
-                : button == _macroNew || button == _macroOpen ? idle && EditorWindow.Current is null
                 : idle && (button != _pick || _positionMode == PositionMode.Fixed);
             SetEnabled(button.Hwnd, enabled);
         }
 
-        // Pengaturan covers the tabs, which would hide a run's Stop button behind it.
+        UpdateRunButton(_start, _session is not null);
+        UpdateRunButton(_record, _recording is not null);
+        _play.Kind = _editorPage is not null && _macroSession is null ? ButtonKind.Outline : ButtonKind.Primary;
+        UpdateRunButton(_play, _macroSession is not null);
+
+        // Pengaturan covers the tabs, which would hide a run's Stop button behind it. A run stays on its page, too.
         _titleBar?.SetEnabled(TitleButtons.Settings, idle);
+        _titleBar?.SetEnabled(TitleButtons.Back, idle);
         _tray?.SetStatus(TrayStatusNow());
         RedrawAll();
+    }
+
+    /// <summary>A run button says and shows what it does now: start, or stop its own run.</summary>
+    private static void UpdateRunButton(OwnerButton button, bool running)
+    {
+        button.Danger = running;
+        button.Relabel();
     }
 
     private void SetEnabled(HWND hwnd, bool enabled)
@@ -867,10 +941,14 @@ internal sealed unsafe partial class MainWindow : Window
         {
             OpenSettings();
         }
+        else if (button == TitleButtons.Back)
+        {
+            CloseEditor();
+        }
     }
 
     /// <summary>
-    /// Shows Pengaturan in place of the tabs; ⚙ again cancels it. Like a dialog, hotkeys start nothing meanwhile
+    /// Shows Pengaturan in place of the tabs or the editor; ⚙ again cancels it. Like a dialog, hotkeys start nothing meanwhile
     /// (the emergency stop still works), and Pin waits for Simpan, which owns "Selalu di atas" while it is open.
     /// </summary>
     private void OpenSettings()
@@ -886,51 +964,58 @@ internal sealed unsafe partial class MainWindow : Window
             return;
         }
 
+        _editorPage?.CommitFocusedField();
         _modalDepth++;
-        foreach (OwnerButton button in _buttons)
-        {
-            PInvoke.ShowWindow(button.Hwnd, SHOW_WINDOW_CMD.SW_HIDE);
-        }
-
-        foreach (TextField field in _fields)
-        {
-            PInvoke.ShowWindow(field.Edit, SHOW_WINDOW_CMD.SW_HIDE);
-        }
-
-        _titleBar!.Title = Strings.TitleSettings;
-        _titleBar.SettingsActive = true;
+        ClearMessage();
+        ShowControls(settings: true);
+        _titleBar!.SettingsActive = true;
         _titleBar.SetEnabled(TitleButtons.Pin, false);
         var current = new SettingsChoice(AppTheme.Choice, Localization.Choice, _alwaysOnTop, _minimizeToTray, _bindings);
-        _settingsPage = SettingsPage.Open(Handle, _titleBar.Bottom(_dpi), current, _palette, _fonts, _dpi, ApplySettings,
-            SetCaptureTarget, () =>
-            {
-                Layout(resizeWindow: true);
-                RedrawAll();
-            },
-            CloseSettings);
-        Layout(resizeWindow: true);
+        _settingsPage = SettingsPage.Open(Handle, SettingsBounds(), current, _palette, _fonts, _dpi, ApplySettings,
+            SetCaptureTarget, CloseSettings);
+        UpdateTitle();
+        Layout();
         RedrawAll();
     }
 
-    /// <summary>Pengaturan is going: the tab it covered comes back, and the focus returns to ⚙.</summary>
+    /// <summary>Names the view in front in the title bar: Pengaturan, the editor with its macro, or Precisio.</summary>
+    private void UpdateTitle()
+    {
+        EditorPage? editor = _settingsPage is null ? _editorPage : null;
+        _titleBar!.Title = _settingsPage is not null ? Strings.TitleSettings
+            : editor is not null ? Strings.EditorTitle
+            : Strings.AppTitle;
+        _titleBar.Detail = editor is not null ? _document.FileName ?? Strings.MacroUntitled : null;
+        _titleBar.Unsaved = editor is not null && _document.IsDirty;
+        _titleBar.ShowBack = editor is not null;
+        _titleBar.Invalidate();
+        if (editor is not null)
+        {
+            // Screen readers hear the page's window text on the way into it; the dot is only for the eye.
+            PInvoke.SetWindowText(editor.Handle, Strings.EditorTitle + ": " + _titleBar.Detail
+                + (_document.IsDirty ? ", " + Strings.EditorUnsaved : string.Empty));
+        }
+    }
+
+    /// <summary>Everything below the title bar.</summary>
+    private RECT SettingsBounds() =>
+        new() { top = _titleBar!.Bottom(_dpi), right = S(ClientWidth), bottom = S(ClientHeight) };
+
+    /// <summary>What the editor covers: between the title bar and the run buttons.</summary>
+    private RECT EditorBounds() =>
+        new() { top = _titleBar!.Bottom(_dpi), right = S(ClientWidth), bottom = S(FooterTop) };
+
+    /// <summary>Pengaturan is going: the tab or the editor it covered comes back, and the focus returns to ⚙.</summary>
     private void CloseSettings()
     {
         SetCaptureTarget(null);
         _modalDepth--;
         _settingsPage = null;
-        _titleBar!.Title = Strings.AppTitle;
-        _titleBar.SettingsActive = false;
+        _titleBar!.SettingsActive = false;
         _titleBar.SetEnabled(TitleButtons.Pin, true);
-        foreach (OwnerButton button in _buttons)
-        {
-            if (button.Page is null)
-            {
-                PInvoke.ShowWindow(button.Hwnd, SHOW_WINDOW_CMD.SW_SHOWNA);
-            }
-        }
-
-        ShowPage(_page);
-        Layout(resizeWindow: true);
+        ShowControls();
+        UpdateTitle();
+        Layout();
         RedrawAll();
         _titleBar.Focus(TitleButtons.Settings);
     }
@@ -966,7 +1051,6 @@ internal sealed unsafe partial class MainWindow : Window
         {
             AppTheme.Choice = theme;
             ApplyTheme();
-            EditorWindow.Current?.ApplyTheme();
         }
 
         // Ikuti Windows may give another language than at start, even when the choice is the same.
@@ -975,7 +1059,6 @@ internal sealed unsafe partial class MainWindow : Window
         if (Localization.Language != shown)
         {
             ApplyLanguage();
-            EditorWindow.Current?.ApplyLanguage();
         }
 
         if (alwaysOnTop != _alwaysOnTop)
@@ -1002,14 +1085,9 @@ internal sealed unsafe partial class MainWindow : Window
         _start.Hint = hotkeys.StartStop?.ToString();
         _record.Hint = hotkeys.Record?.ToString();
         _play.Hint = hotkeys.Play?.ToString();
-        if (_message is not null && _message == _sharedHotkeyWarning)
-        {
-            _message = null; // It named the old hotkeys.
-        }
-
         WarnIfHotkeysShared();
-        EditorWindow.Current?.HotkeysChanged();
-        Layout(resizeWindow: true);
+        _editorPage?.HotkeysChanged();
+        Layout(); // The empty Macro tab names the record hotkey, on one line or two.
         RedrawAll();
     }
 
@@ -1023,8 +1101,7 @@ internal sealed unsafe partial class MainWindow : Window
         {
             if (chord is not null && HotkeyProbe.IsTakenElsewhere(Handle, chord))
             {
-                _message = _sharedHotkeyWarning =
-                    new Message(() => string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
+                _message = new Message(() => string.Format(CultureInfo.CurrentCulture, Strings.HotkeyShared, chord), Tone.Warning);
                 return;
             }
         }
@@ -1036,8 +1113,7 @@ internal sealed unsafe partial class MainWindow : Window
     /// </summary>
     private void ApplyLanguage()
     {
-        _titleBar!.Title = Strings.AppTitle;
-        _titleBar.Relabel();
+        _titleBar!.Relabel();
         PInvoke.SetWindowText(Handle, Strings.AppTitle);
         foreach (OwnerButton button in _buttons)
         {
@@ -1049,9 +1125,11 @@ internal sealed unsafe partial class MainWindow : Window
             field.Relabel();
         }
 
+        _editorPage?.ApplyLanguage();
+        UpdateTitle();
         UpdateMacroWarning();
         _tray?.Refresh();
-        Layout(resizeWindow: true);
+        Layout();
         RedrawAll();
     }
 
@@ -1059,7 +1137,8 @@ internal sealed unsafe partial class MainWindow : Window
     {
         _palette = AppTheme.Palette;
         WindowTheme.ApplyTitleBar(Handle, _palette);
-        _settingsPage?.SetTheme(_palette, _fonts, _dpi, _titleBar!.Bottom(_dpi));
+        _editorPage?.SetTheme(_palette, _fonts, _dpi, EditorBounds());
+        _settingsPage?.SetTheme(_palette, _fonts, _dpi, SettingsBounds());
         RedrawAll();
     }
 
@@ -1108,27 +1187,21 @@ internal sealed unsafe partial class MainWindow : Window
         _dpi = dpi;
         Fonts old = _fonts;
         _fonts = new Fonts(dpi);
-        _settingsPage?.SetTheme(_palette, _fonts, _dpi, _titleBar!.Bottom(_dpi));
-        old.Dispose(); // Only once the page holds the new fonts.
-        Layout(resizeWindow: false);
+        _editorPage?.SetTheme(_palette, _fonts, _dpi, EditorBounds());
+        _settingsPage?.SetTheme(_palette, _fonts, _dpi, SettingsBounds());
+        old.Dispose(); // Only once the pages hold the new fonts.
+        Layout();
         (int width, int height) = WindowSize();
         PInvoke.SetWindowPos(Handle, default, suggested->left, suggested->top, width, height,
             SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         RedrawAll();
     }
 
-    private void SetButtonText(OwnerButton button, string text)
-    {
-        button.Text = text;
-        PInvoke.SetWindowText(button.Hwnd, text); // Screen readers read the window text.
-        PInvoke.InvalidateRect(button.Hwnd, (RECT*)null, false);
-    }
-
     private void FocusFieldAt(int x, int y)
     {
         foreach (TextField field in _fields)
         {
-            if (field.Page == _page && Contains(field.Frame, x, y) && PInvoke.IsWindowEnabled(field.Edit))
+            if (_editorPage is null && field.Page == _page && Contains(field.Frame, x, y) && PInvoke.IsWindowEnabled(field.Edit))
             {
                 PInvoke.SetFocus(field.Edit);
                 return;
@@ -1189,6 +1262,6 @@ internal sealed unsafe partial class MainWindow : Window
             _fields.First(f => f.Field.Equals(error.Field)).Name),
     };
 
-    /// <param name="Text">Read at each layout and paint, so the message follows the language.</param>
+    /// <param name="Text">Read at each paint, so the message follows the language.</param>
     private sealed record Message(Func<string> Text, Tone Tone);
 }

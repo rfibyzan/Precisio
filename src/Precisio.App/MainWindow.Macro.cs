@@ -5,6 +5,7 @@ using Precisio.App.Ui;
 using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
+using Precisio.Core.Macros.Editing;
 using Precisio.Core.Macros.Files;
 using Precisio.Core.Recording;
 using Precisio.Core.Settings;
@@ -43,9 +44,6 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     /// <summary>The recording going on. Read by the keyboard hook's thread, hence volatile.</summary>
     private volatile RecordingSession? _recording;
 
-    /// <summary>Whether the recording goes into the open editor (Rekam di sini) rather than a new macro.</summary>
-    private bool _recordIntoEditor;
-
     /// <summary>How <see cref="_macroSession"/>, or the last one, was asked to repeat.</summary>
     private PlaybackRepeat? _runRepeat;
 
@@ -53,7 +51,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     private PlaybackRepeatMode _playbackMode = PlaybackRepeatMode.Count;
 
     /// <summary>The first problem <see cref="MacroAnalyzer"/> found, or <c>null</c>.</summary>
-    private string? _macroWarning;
+    private Message? _macroWarning;
 
     private void CreateMacroControls()
     {
@@ -71,36 +69,52 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _playForMode = AddButton(ButtonKind.Radio, () => Strings.PlaybackFor, () => Strings.Repeat);
         _playMinutes = AddField(PlaybackField.DurationMinutes, () => Strings.PlaybackFor, _settings.Playback.DurationMinutes, () => Strings.SuffixMinutes, digitsOnly: true);
 
-        _record = AddButton(ButtonKind.Outline, () => Strings.Record);
+        _record = AddButton(ButtonKind.Outline, () => _recording is not null ? Strings.Stop
+            : _editorPage is not null ? Strings.EditorRecordHere
+            : Strings.Record);
         _record.Hint = _bindings.Record?.ToString();
-        _play = AddButton(ButtonKind.Primary, () => Strings.Play);
+        _play = AddButton(ButtonKind.Primary, () => _macroSession is not null ? Strings.Stop
+            : _editorPage is not null ? Strings.EditorTestPlay
+            : Strings.Play);
         _play.Hint = _bindings.Play?.ToString();
         SyncMacroChoices();
     }
 
-    /// <summary>Shows the controls of <paramref name="page"/> and hides the other tab's, which also drops them from Tab.</summary>
     private void ShowPage(Page page)
     {
         _page = page;
         _tabAutoClicker.Checked = page == Page.AutoClicker;
         _tabMacro.Checked = page == Page.Macro;
+        ShowControls();
+    }
+
+    /// <summary>
+    /// Shows the controls of the view in front - Pengaturan, the editor, or else the tab - and hides the others, which
+    /// also drops them from Tab. The run buttons of the Macro tab are the editor's too.
+    /// </summary>
+    private void ShowControls(bool settings = false)
+    {
+        bool tabs = !settings && _editorPage is null;
         foreach (OwnerButton button in _buttons)
         {
-            if (button.Page is { } owner)
-            {
-                PInvoke.ShowWindow(button.Hwnd, owner == page ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
-            }
+            bool runs = !settings && _editorPage is not null && (button == _record || button == _play);
+            Show(button.Hwnd, runs || (tabs && (button.Page is null || button.Page == _page)));
         }
 
         foreach (TextField field in _fields)
         {
-            if (field.Page is { } owner)
-            {
-                SHOW_WINDOW_CMD show = owner == page ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE;
-                PInvoke.ShowWindow(field.NameLabel, show);
-                PInvoke.ShowWindow(field.Edit, show);
-            }
+            bool show = tabs && field.Page == _page;
+            Show(field.NameLabel, show);
+            Show(field.Edit, show);
         }
+
+        if (_editorPage is { } editor)
+        {
+            Show(editor.Handle, !settings);
+        }
+
+        static void Show(HWND hwnd, bool show) =>
+            PInvoke.ShowWindow(hwnd, show ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
     }
 
     private void SwitchPage(Page page)
@@ -110,15 +124,10 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             return;
         }
 
-        // An error describes the other tab's form.
-        if (_message is { Tone: Tone.Error })
-        {
-            _message = null;
-        }
-
+        ClearMessage();
         ShowPage(page);
         UpdateEnabledState();
-        Layout(resizeWindow: true);
+        Layout();
         RedrawAll();
         PInvoke.SetFocus((page == Page.Macro ? _tabMacro : _tabAutoClicker).Hwnd);
     }
@@ -163,11 +172,10 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             _playbackMode = button == _playCountMode ? PlaybackRepeatMode.Count
                 : button == _playForMode ? PlaybackRepeatMode.ForDuration
                 : PlaybackRepeatMode.UntilStopped;
+            ClearMessage();
             SyncMacroChoices();
             UpdateEnabledState();
             UpdateMacroWarning();
-            Layout(resizeWindow: true);
-            RedrawAll();
             if (button == _playCountMode)
             {
                 PInvoke.SetFocus(_playCount.Edit);
@@ -187,12 +195,17 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             return;
         }
 
+        _editorPage?.CommitFocusedField();
         if (_session is not null || _document.Macro.Steps.Count == 0)
         {
             return;
         }
 
-        ShowRunPage(Page.Macro);
+        if (_editorPage is null)
+        {
+            ShowRunPage(Page.Macro);
+        }
+
         PlaybackFormResult result = ReadPlaybackForm().Parse();
         foreach (TextField field in _fields)
         {
@@ -212,8 +225,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         if (result.Options is not { } options)
         {
             PlaybackFieldError first = result.Errors[0];
+            ShowRunPage(Page.Macro); // The field is there, not in the editor.
+            RevealFromTray(activate: false); // Started by a hotkey from the tray: the error must be seen.
             _message = new Message(() => PlaybackErrorText(first), Tone.Error);
-            Layout(resizeWindow: true);
             RedrawAll();
             PInvoke.SetFocus(_fields.First(f => f.Field.Equals(first.Field)).Edit);
             return;
@@ -223,8 +237,8 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _runRepeat = options.Repeat;
         _macroSession = MacroSession.Start(_document.Macro, options,
             () => PInvoke.PostMessage(Handle, MacroFinishedMessage, 0, 0));
-        BeginRun(_play);
-        EditorWindow.Current?.PlaybackChanged();
+        BeginRun();
+        _editorPage?.PlaybackChanged();
     }
 
     private void OnMacroFinished()
@@ -236,8 +250,8 @@ internal sealed unsafe partial class MainWindow : IEditorHost
 
         _macroSession = null;
         _lastMacroSession = session;
-        EndRun(_play, Strings.Play);
-        EditorWindow.Current?.PlaybackChanged();
+        EndRun();
+        _editorPage?.PlaybackChanged();
 
         if (session.Failure is InputInjectionFailedException)
         {
@@ -267,13 +281,19 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             return;
         }
 
-        bool intoEditor = EditorWindow.Current is not null;
-        if (!intoEditor && !ConfirmDiscard())
+        if (_editorPage is { } editor)
+        {
+            editor.CommitFocusedField();
+        }
+        else if (ConfirmDiscard())
+        {
+            ShowRunPage(Page.Macro);
+        }
+        else
         {
             return;
         }
 
-        ShowRunPage(Page.Macro);
         try
         {
             _recording = new RecordingSession();
@@ -286,15 +306,9 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         }
 
         // Esc is not armed: recording sends nothing, and Esc is a key worth recording. F8 stops.
-        _recordIntoEditor = intoEditor;
         _message = null;
         PInvoke.SetTimer(Handle, StatusTimer, StatusRefreshMs, null);
-        _record.Danger = true;
-        SetButtonText(_record, Strings.Stop);
         UpdateEnabledState();
-        Layout(resizeWindow: true);
-        RedrawAll();
-        EditorWindow.Current?.RecordingChanged();
     }
 
     private void StopRecording(RecordingCut cut)
@@ -307,35 +321,33 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         _recording = null;
         StepList steps = session.Stop(cut);
         PInvoke.KillTimer(Handle, StatusTimer);
-        _record.Danger = false;
-        SetButtonText(_record, Strings.Record);
         UpdateEnabledState();
-        EditorWindow.Current?.RecordingChanged();
 
-        if (steps.Count == 0)
+        if (steps.Count > 0)
         {
-            _message = new Message(() => Strings.RecordingEmpty, Tone.Warning);
-        }
-        else
-        {
-            _message = session.IsFull
-                ? new Message(() => string.Format(CultureInfo.CurrentCulture, Strings.RecordingFull, GroupThousands(MacroRecorder.MaxSteps)), Tone.Warning)
-                : null;
-            if (_recordIntoEditor && EditorWindow.Current is { } editor)
+            if (_editorPage is { } editor)
             {
                 editor.InsertRecording(steps);
             }
-            else if (!_recordIntoEditor || ConfirmDiscard())
+            else
             {
-                // The editor that asked for it closed meanwhile: the recording replaces the macro instead.
                 MacroDocument recorded = MacroDocument.New();
                 recorded.Change(new Macro(steps));
                 SetDocument(recorded);
             }
         }
 
-        Layout(resizeWindow: true);
-        RedrawAll();
+        // Only now: a new macro drops the last message.
+        if (steps.Count == 0)
+        {
+            _message = new Message(() => Strings.RecordingEmpty, Tone.Warning);
+        }
+        else if (session.IsFull)
+        {
+            _message = new Message(() => string.Format(CultureInfo.CurrentCulture, Strings.RecordingFull, GroupThousands(MacroRecorder.MaxSteps)), Tone.Warning);
+        }
+
+        InvalidateStatus();
 
         // A long recording leaves its queue and lists behind; return that memory while the window idles.
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -380,13 +392,10 @@ internal sealed unsafe partial class MainWindow : IEditorHost
     }
 
     /// <returns><c>false</c> if the user cancelled or the save failed.</returns>
-    private bool SaveMacro() => SaveMacro(Handle);
-
-    /// <param name="owner">The window that owns the save dialog and any error: the main window or the editor.</param>
-    private bool SaveMacro(HWND owner)
+    private bool SaveMacro()
     {
         string? path = _document.Path
-            ?? Modal(() => FileDialogs.ChooseSave(owner, (_document.FileName ?? Strings.MacroUntitled) + ".precisio"));
+            ?? Modal(() => FileDialogs.ChooseSave(Handle, (_document.FileName ?? Strings.MacroUntitled) + ".precisio"));
         if (path is null)
         {
             return false;
@@ -398,71 +407,117 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Modal(() => PInvoke.MessageBox(owner, e.Message, Strings.SaveFailedTitle, MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONWARNING));
+            Modal(() => PInvoke.MessageBox(Handle, e.Message, Strings.SaveFailedTitle, MESSAGEBOX_STYLE.MB_OK | MESSAGEBOX_STYLE.MB_ICONWARNING));
             return false;
         }
 
         _document.SavedAs(path);
+        _editing?.Saved();
         DocumentChanged();
         return true;
     }
 
-    /// <summary>The macro or its dirty flag changed under the tab (an edit or a save): refresh what shows it.</summary>
+    /// <summary>The macro or its changed mark is different now (an edit or a save): refresh what shows it.</summary>
     private void DocumentChanged()
     {
+        UpdateTitle();
         UpdateMacroWarning();
         UpdateEnabledState();
-        Layout(resizeWindow: true);
+        Layout();
         RedrawAll();
-        EditorWindow.Current?.DocumentChanged();
     }
 
+    /// <summary>Shows the editor in place of the tabs, on this document's session.</summary>
     private void OpenEditor()
     {
-        EditorWindow.Open(Handle, this);
-        UpdateEnabledState(); // Baru and Buka… wait while the editor works on this document.
+        if (_editorPage is not null)
+        {
+            return;
+        }
+
+        ClearMessage();
+        _editing ??= new EditorSession(_document);
+        _editorPage = EditorPage.Open(this, Handle, EditorBounds(), _palette, _fonts, _dpi);
+
+        // The order of the windows is the Tab order: title bar, page, then the run buttons.
+        PInvoke.SetWindowPos(_editorPage.Handle, _tabMacro.Hwnd, 0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        ShowView();
     }
 
-    MacroDocument IEditorHost.Document => _document;
+    /// <summary>
+    /// Goes back to the Macro tab. What was edited stays in the macro, and its history in the session; Simpan or the
+    /// question before the macro is replaced saves it.
+    /// </summary>
+    private void CloseEditor()
+    {
+        if (_editorPage is not { } page)
+        {
+            return;
+        }
+
+        page.CommitFocusedField();
+        _editorPage = null;
+        ShowView();
+        if (PInvoke.GetForegroundWindow() == Handle)
+        {
+            // Not when a hotkey got here from another application: SetFocus would bring Precisio to the front.
+            PInvoke.SetFocus(_macroEdit.Hwnd);
+        }
+
+        page.Close();
+        PInvoke.PostMessage(Handle, EditorGoneMessage, 0, 0);
+    }
+
+    /// <summary>The editor just came or went: show what belongs to the view in front now.</summary>
+    private void ShowView()
+    {
+        ShowControls();
+        UpdateTitle();
+        UpdateEnabledState();
+        Layout();
+        RedrawAll();
+    }
+
+    /// <summary>
+    /// The editor's shortcuts, and the clicks it drops; the message loop asks before anything else. Pengaturan covers
+    /// the editor and its shortcuts.
+    /// </summary>
+    /// <returns><c>true</c> if the message is dealt with.</returns>
+    public bool PreTranslate(MSG* message) =>
+        _settingsPage is null && _editorPage is { } editor
+        && (editor.SwallowsClick(message) || editor.TranslateShortcut(message));
+
+    EditorSession IEditorHost.Session => _editing!;
 
     HotkeyBindings IEditorHost.Hotkeys => _bindings;
 
-    bool IEditorHost.Save(HWND owner) => SaveMacro(owner);
+    HWND IEditorHost.Window => Handle;
 
-    void IEditorHost.DocumentChanged() => DocumentChanged();
+    void IEditorHost.Save() => SaveMacro();
+
+    void IEditorHost.DocumentChanged()
+    {
+        ClearMessage();
+        DocumentChanged();
+    }
 
     T IEditorHost.Modal<T>(Func<T> show) => Modal(show);
 
-    void IEditorHost.TogglePlay()
+    void IEditorHost.ErrorChanged() => InvalidateStatus();
+
+    void IEditorHost.Back()
     {
-        // The same guard as F9: one run at a time, and none behind an open dialog or menu.
-        if (_session is null && _recording is null && _modalDepth == 0)
+        if (!IsRunning)
         {
-            PlayOrStop();
+            CloseEditor();
         }
     }
 
     bool IEditorHost.IsPlaying => _macroSession is not null;
 
-    void IEditorHost.ToggleRecord()
-    {
-        // The same guard as F8.
-        if (_session is null && _macroSession is null && _modalDepth == 0)
-        {
-            RecordOrStop(byButton: true);
-        }
-    }
-
-    bool IEditorHost.IsRecording => _recording is not null;
-
     PlaybackPosition? IEditorHost.PlaybackPosition =>
         _macroSession is { } session && ReferenceEquals(session.Macro, _document.Macro) ? session.Position : null;
-
-    void IEditorHost.EditorClosed()
-    {
-        UpdateEnabledState();
-        PInvoke.PostMessage(Handle, EditorGoneMessage, 0, 0);
-    }
 
     /// <returns><c>true</c> if the current macro may be replaced: saved, unchanged, or the user let it go.</returns>
     private bool ConfirmDiscard()
@@ -491,11 +546,13 @@ internal sealed unsafe partial class MainWindow : IEditorHost
         }
 
         _document = document;
+        _editing = null;
         _lastMacroSession = null;
         _runRepeat = null;
+        ClearMessage();
         UpdateMacroWarning();
         UpdateEnabledState();
-        Layout(resizeWindow: true);
+        Layout();
         RedrawAll();
     }
 
@@ -534,7 +591,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             text += " " + string.Format(CultureInfo.CurrentCulture, Strings.WarningMore, GroupThousands(issues.Count - 1));
         }
 
-        _macroWarning = text;
+        _macroWarning = new Message(() => text, Tone.Warning);
     }
 
     private MacroPlaybackForm ReadPlaybackForm() => new()
@@ -587,7 +644,7 @@ internal sealed unsafe partial class MainWindow : IEditorHost
             : string.Format(CultureInfo.InvariantCulture, Strings.Pass, GroupThousands(pass));
     }
 
-    /// <summary>"342 langkah · durasi 00:48", or the empty-state help.</summary>
+    /// <summary>"342 langkah · durasi 00:48 · belum disimpan", or the empty-state help.</summary>
     private string MacroMetaText()
     {
         StepList steps = _document.Macro.Steps;
@@ -600,11 +657,12 @@ internal sealed unsafe partial class MainWindow : IEditorHost
 
         long stepCount = MacroSummary.CountSteps(steps);
         string count = GroupThousands(stepCount);
-        return MacroAnalyzer.TotalDurationUs(steps) is { } duration
+        string meta = MacroAnalyzer.TotalDurationUs(steps) is { } duration
             ? string.Format(CultureInfo.InvariantCulture, Plural.Pick(stepCount, Strings.MacroMetaOne, Strings.MacroMeta),
                 count, MacroSummary.FormatClock(duration))
             : string.Format(CultureInfo.InvariantCulture, Plural.Pick(stepCount, Strings.MacroMetaForeverOne, Strings.MacroMetaForever),
                 count);
+        return _document.IsDirty ? meta + " · " + Strings.EditorUnsaved : meta;
     }
 
     private string MacroTitleText() =>

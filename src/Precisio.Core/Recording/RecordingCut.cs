@@ -17,4 +17,10 @@ public enum RecordingCut
     /// Menu key, and everything after, the click on the item too. With no such press, as <see cref="LastPress"/>.
     /// </summary>
     MenuOpen,
+
+    /// <summary>
+    /// The window was closed: leave out the press on its close button, as <see cref="LastPress"/>, or Alt+F4 if that
+    /// came later, and everything after.
+    /// </summary>
+    WindowClose,
 }

@@ -8,6 +8,7 @@ public class EditorShortcutsTests
 {
     private const ushort Insert = 0x2D;
     private const ushort Delete = 0x2E;
+    private const ushort Left = 0x25;
     private const ushort Up = 0x26;
     private const ushort Down = 0x28;
 
@@ -22,6 +23,7 @@ public class EditorShortcutsTests
     [InlineData(0x53, true, false, false, EditorCommand.Save)] // Ctrl+S
     [InlineData(0x47, true, false, false, EditorCommand.Wrap)] // Ctrl+G
     [InlineData(0x47, true, true, false, EditorCommand.Unwrap)] // Ctrl+Shift+G
+    [InlineData(Left, false, false, true, EditorCommand.Back)] // Alt+Left
     public void Find_maps_the_spec_shortcuts(ushort key, bool ctrl, bool shift, bool alt, EditorCommand command)
     {
         EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, shift, alt)).Should().Be(command);
@@ -32,6 +34,7 @@ public class EditorShortcutsTests
     [InlineData(0x44, true, true, false)] // Ctrl+Shift+D
     [InlineData(0x5A, true, false, true)] // Ctrl+Alt+Z
     [InlineData(Up, false, false, false)] // Up
+    [InlineData(Left, false, false, false)] // Left folds a block
     [InlineData(Delete, false, true, false)] // Shift+Delete
     [InlineData(Insert, true, false, false)] // Ctrl+Insert
     public void Find_needs_exact_modifiers(ushort key, bool ctrl, bool shift, bool alt)
@@ -53,11 +56,12 @@ public class EditorShortcutsTests
     }
 
     [Theory]
-    [InlineData(0x53, EditorCommand.Save)] // Ctrl+S
-    [InlineData(0x44, EditorCommand.Duplicate)] // Ctrl+D
-    public void Text_field_keeps_save_and_duplicate(ushort key, EditorCommand command)
+    [InlineData(0x53, true, false, EditorCommand.Save)] // Ctrl+S
+    [InlineData(0x44, true, false, EditorCommand.Duplicate)] // Ctrl+D
+    [InlineData(Left, false, true, EditorCommand.Back)] // Alt+Left
+    public void Text_field_keeps_save_duplicate_and_back(ushort key, bool ctrl, bool alt, EditorCommand command)
     {
-        EditorShortcuts.Find(new Key(key), new ShortcutModifiers(true, false, false), ShortcutFocus.TextField).Should().Be(command);
+        EditorShortcuts.Find(new Key(key), new ShortcutModifiers(ctrl, false, alt), ShortcutFocus.TextField).Should().Be(command);
     }
 
     [Theory]
@@ -84,5 +88,6 @@ public class EditorShortcutsTests
         { 0x5A, true, false, false, EditorCommand.Undo },
         { 0x59, true, false, false, EditorCommand.Redo },
         { 0x53, true, false, false, EditorCommand.Save },
+        { Left, false, false, true, EditorCommand.Back },
     };
 }

@@ -1,16 +1,16 @@
-using System.Globalization;
 using Precisio.App.Resources;
 using Precisio.App.Ui;
 using Precisio.Core.Input;
 using Precisio.Core.Macros;
 using Precisio.Core.Macros.Editing;
+using Precisio.Core.Windowing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Precisio.App.Editor;
 
-internal sealed unsafe partial class EditorWindow
+internal sealed unsafe partial class EditorPage
 {
     /// <summary>The Tambah menu, in order; <c>null</c> is a separator.</summary>
     private static readonly StepKind?[] s_addMenu =
@@ -27,17 +27,15 @@ internal sealed unsafe partial class EditorWindow
     private const nuint PlaybackTimer = 2;
     private const uint PlaybackRefreshMs = 100;
 
-    /// <summary>What "Tidak" goes back to: the macro when the editor opened, or when it was last saved.</summary>
-    private Macro _original = null!;
-    private bool _originalDirty;
+    /// <summary>The click that opened the panel, until the next click; see <see cref="SwallowsClick"/>.</summary>
+    private ClickPoint? _openedBy;
 
-    /// <summary>Runs an editor shortcut aimed at this editor; the message loop calls it before anything else.</summary>
+    /// <summary>Runs an editor shortcut; the message loop calls it before anything else.</summary>
     /// <returns><c>true</c> if the key was an editor shortcut and must not be dispatched.</returns>
-    public static bool TranslateShortcut(MSG* message)
+    public bool TranslateShortcut(MSG* message)
     {
-        if ((message->message != PInvoke.WM_KEYDOWN && message->message != PInvoke.WM_SYSKEYDOWN)
-            || Current is not { } editor
-            || PInvoke.GetAncestor(message->hwnd, GET_ANCESTOR_FLAGS.GA_ROOT) != editor.Handle)
+        if (message->message is not (PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN)
+            || PInvoke.GetAncestor(message->hwnd, GET_ANCESTOR_FLAGS.GA_ROOT) != _host.Window)
         {
             return false;
         }
@@ -46,75 +44,80 @@ internal sealed unsafe partial class EditorWindow
             Ctrl: PInvoke.GetKeyState(0x11) < 0,
             Shift: PInvoke.GetKeyState(0x10) < 0,
             Alt: message->message == PInvoke.WM_SYSKEYDOWN && (message->lParam.Value & (1 << 29)) != 0);
-        ShortcutFocus focus = editor.FocusKind(PInvoke.GetFocus());
+        ShortcutFocus focus = FocusKind(PInvoke.GetFocus());
         if (EditorShortcuts.Find(new Key((ushort)message->wParam.Value), modifiers, focus) is not { } command)
         {
             return false;
         }
 
-        if (focus == ShortcutFocus.TextField)
-        {
-            // Save and Duplicate act on what was typed: apply it first. A field that is not valid stays red.
-            editor.CommitFocusedField();
-        }
-
-        bool repeat = (message->lParam.Value & (1 << 30)) != 0;
-        if (!(repeat && command == EditorCommand.Save))
-        {
-            editor.Run(command);
-        }
-
-        return true;
-    }
-
-    /// <summary>Closes the editor, asking first if the macro changed since it opened or was last saved.</summary>
-    /// <returns><c>false</c> if the user chose to keep it open.</returns>
-    public bool Close()
-    {
+        // Save and Duplicate act on what was typed: apply it first. A field that is not valid stays red.
         CommitFocusedField();
-        MacroDocument document = _host.Document;
-        if (document.Macro.Equals(_original))
+        bool repeat = (message->lParam.Value & (1 << 30)) != 0;
+        if (!(repeat && command is EditorCommand.Save or EditorCommand.Back))
         {
-            // Everything was undone: the tab goes back to how it was, not "changed".
-            document.Restore(_original, _originalDirty);
-            _host.DocumentChanged();
-        }
-        else
-        {
-            string body = string.Format(CultureInfo.CurrentCulture, Strings.UnsavedBody, document.FileName ?? Strings.MacroUntitled);
-            switch (_host.Modal(() => UnsavedDialog.Show(Handle, body)))
-            {
-                case MESSAGEBOX_RESULT.IDYES when !_host.Save(Handle):
-                    return false;
-                case MESSAGEBOX_RESULT.IDYES:
-                    break;
-                case MESSAGEBOX_RESULT.IDNO:
-                    document.Restore(_original, _originalDirty);
-                    _host.DocumentChanged();
-                    break;
-                default:
-                    return false;
-            }
+            Run(command);
         }
 
-        _closing = true;
-        PInvoke.DestroyWindow(Handle);
         return true;
     }
 
-    /// <summary>The host's document changed (an edit here, or a save from either window): refresh the title.</summary>
-    public void DocumentChanged()
+    /// <summary>
+    /// Whether to drop a mouse message: the second half of a double click on a card, after the first opened the panel
+    /// under the mouse. It would press whatever is there now, Hapus included.
+    /// </summary>
+    public bool SwallowsClick(MSG* message)
     {
-        MacroDocument document = _host.Document;
-        if (!document.IsDirty)
+        if (_openedBy is not { } first || message->message is not (PInvoke.WM_LBUTTONDOWN or PInvoke.WM_LBUTTONDBLCLK))
         {
-            // Saved: "Tidak" now goes back to what is on disk.
-            _original = document.Macro;
-            _originalDirty = false;
+            return false;
         }
 
-        UpdateTitle();
-        RedrawHeader();
+        _openedBy = null;
+        if (message->hwnd == _list.Handle)
+        {
+            return false;
+        }
+
+        var point = new System.Drawing.Point((short)(message->lParam.Value & 0xFFFF), (short)((message->lParam.Value >> 16) & 0xFFFF));
+        PInvoke.ClientToScreen(message->hwnd, ref point);
+        return DoubleClick.Completes(first, new ClickPoint(point.X, point.Y, message->time), PInvoke.GetDoubleClickTime(),
+            PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXDOUBLECLK), PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYDOUBLECLK));
+    }
+
+    /// <summary>Ends a key field's capture: the main window was clicked outside the page.</summary>
+    public void CancelCapture() => _keyCapture.CancelCapture();
+
+    /// <summary>
+    /// Enter, which the dialog manager sends to the main window as IDOK: applies a one-line field, or presses the
+    /// focused button. The page has no default button, and the text field takes Enter as a new line.
+    /// </summary>
+    public void PressEnter()
+    {
+        HWND focus = PInvoke.GetFocus();
+        if (_buttons.Exists(b => b.Hwnd == focus))
+        {
+            PInvoke.SendMessage(focus, Native.BM_CLICK, 0, 0);
+        }
+        else if (focus != _text.Edit)
+        {
+            CommitFocusedField();
+        }
+    }
+
+    /// <summary>
+    /// Esc, which the dialog manager sends to the main window as IDCANCEL: ends a key field's capture, or else applies
+    /// the field being typed in and closes the panel.
+    /// </summary>
+    public void PressEscape()
+    {
+        if (_keyCapture.Capturing)
+        {
+            _keyCapture.CancelCapture();
+            return;
+        }
+
+        CommitFocusedField();
+        ClosePanel();
     }
 
     private void OnCommand(int id, uint notification)
@@ -125,41 +128,18 @@ internal sealed unsafe partial class EditorWindow
             return;
         }
 
-        // Enter and Esc from the dialog manager: the editor has no default button, and Esc is the emergency stop.
-        // Enter in a one-line field of the panel applies that field; the text field takes Enter as a new line.
-        if (id == IdOk)
+        if (notification != Native.BN_CLICKED || OnPanelButton(id))
         {
-            HWND focus = PInvoke.GetFocus();
-            if (IsInspectorEdit(focus) && focus != _text.Edit && _form is not null)
-            {
-                Commit(ReadControls());
-            }
-
-            return;
-        }
-
-        if (id == IdCancel || notification != Native.BN_CLICKED || OnPanelButton(id))
-        {
-            return;
-        }
-
-        if (id == _testPlay.Id)
-        {
-            CommitFocusedField();
-            _host.TogglePlay();
-            return;
-        }
-
-        if (id == _record.Id)
-        {
-            CommitFocusedField();
-            _host.ToggleRecord();
             return;
         }
 
         if (id == _add.Id)
         {
             Run(EditorCommand.AddStep);
+        }
+        else if (id == _save.Id)
+        {
+            Run(EditorCommand.Save);
         }
         else if (id == _duplicate.Id)
         {
@@ -169,9 +149,9 @@ internal sealed unsafe partial class EditorWindow
         {
             Run(EditorCommand.Delete);
         }
-        else if (id == _save.Id)
+        else if (id == _dismiss.Id)
         {
-            Run(EditorCommand.Save);
+            ClosePanel();
         }
     }
 
@@ -209,7 +189,7 @@ internal sealed unsafe partial class EditorWindow
                 Applied(_editor.Redo());
                 break;
             case EditorCommand.Save:
-                _host.Save(Handle);
+                _host.Save();
                 break;
             case EditorCommand.Wrap:
                 Wrap();
@@ -217,36 +197,23 @@ internal sealed unsafe partial class EditorWindow
             case EditorCommand.Unwrap:
                 Applied(_editor.Unwrap());
                 break;
+            case EditorCommand.Back:
+                _host.Back(); // Destroys the page: nothing may follow.
+                break;
         }
     }
 
-    /// <summary>Recording started or stopped, from Rekam di sini, the Macro tab or F8.</summary>
-    public void RecordingChanged()
-    {
-        bool recording = _host.IsRecording;
-        _record.Danger = recording;
-        _record.Text = recording ? Strings.Stop : Strings.EditorRecordHere;
-        PInvoke.SetWindowText(_record.Hwnd, _record.Text);
-        PInvoke.EnableWindow(_testPlay.Hwnd, !recording);
-        Layout();
-    }
-
-    /// <summary>Puts a finished recording after the selection, as one undo step, and selects it.</summary>
+    /// <summary>Puts a finished recording after the selection, or at the end, as one undo step, and selects it.</summary>
     public void InsertRecording(StepList steps)
     {
         CommitFocusedField();
         Applied(_editor.AddRange(steps));
     }
 
-    /// <summary>The macro started or stopped playing, from Uji putar, the Macro tab or F9.</summary>
+    /// <summary>The macro started or stopped playing.</summary>
     public void PlaybackChanged()
     {
-        bool playing = _host.IsPlaying;
-        PInvoke.EnableWindow(_record.Hwnd, !playing);
-        _testPlay.Danger = playing;
-        _testPlay.Text = playing ? Strings.Stop : Strings.EditorTestPlay;
-        PInvoke.SetWindowText(_testPlay.Hwnd, _testPlay.Text); // Screen readers read the window text.
-        if (playing)
+        if (_host.IsPlaying)
         {
             PInvoke.SetTimer(Handle, PlaybackTimer, PlaybackRefreshMs, null);
             _list.SetPlaying(_host.PlaybackPosition?.Path);
@@ -256,8 +223,6 @@ internal sealed unsafe partial class EditorWindow
             PInvoke.KillTimer(Handle, PlaybackTimer);
             _list.SetPlaying(null);
         }
-
-        Layout();
     }
 
     /// <summary>Kelompokkan: asks for Ulangi or Tahan sambil under the active row, then wraps the selection in it.</summary>
@@ -271,8 +236,8 @@ internal sealed unsafe partial class EditorWindow
 
         (int x, int y) = _list.RowAnchor(_editor.Selected);
         StepKind[] kinds = [StepKind.Repeat, StepKind.HoldWhile];
-        int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, [.. kinds.Select(StepText.KindName)], new bool[kinds.Length], null,
-            _palette, _fonts, _host.Modal);
+        int chosen = PopupChoice.ChooseIndexAt(_host.Window, x, y, [.. kinds.Select(StepText.KindName)], new bool[kinds.Length],
+            null, _palette, _fonts, _host.Modal);
         if (chosen >= 0)
         {
             WrapIn(kinds[chosen]);
@@ -295,6 +260,19 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
+    /// <summary>A press in the list ended: a panel that waited for it opens now, maybe under the mouse.</summary>
+    /// <param name="click">Where the left button went down, when it was a click.</param>
+    private void OnListReleased(ClickPoint? click)
+    {
+        if (_closing || _panelOpen)
+        {
+            return;
+        }
+
+        LoadPanel();
+        _openedBy = _panelOpen ? click : null;
+    }
+
     /// <summary>The list's right-click menu: what can be done with the selected steps.</summary>
     private void OpenRowMenu(int x, int y)
     {
@@ -313,7 +291,7 @@ internal sealed unsafe partial class EditorWindow
             Strings.EditorDelete + "\tDel",
         ];
         bool[] enabled = [true, true, _editor.CanUnwrap, true, block, true, true, true];
-        int chosen = PopupChoice.ChooseIndexAt(Handle, x, y, items, new bool[items.Length], enabled, _palette, _fonts,
+        int chosen = PopupChoice.ChooseIndexAt(_host.Window, x, y, items, new bool[items.Length], enabled, _palette, _fonts,
             _host.Modal);
         switch (chosen)
         {
@@ -338,7 +316,7 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
-    /// <summary>After a command: hand the result to the tab, or beep when the command could not run.</summary>
+    /// <summary>After a command: hand the result to the document, or beep when the command could not run.</summary>
     private void Applied(bool changed)
     {
         if (!changed)
@@ -347,21 +325,11 @@ internal sealed unsafe partial class EditorWindow
             return;
         }
 
-        _host.Document.Change(new Macro(_editor.Steps));
+        _session.Apply();
         _host.DocumentChanged();
         PInvoke.SetTimer(Handle, CollectTimer, CollectDelayMs, null);
         _list.Refresh();
-        LoadInspector();
-        RedrawHeader();
-
-        // Deleting the last step hides Duplikat and Hapus; a hidden button must not keep the focus. A change applied
-        // while the focus leaves for another application leaves it there: SetFocus would take the editor back.
-        HWND focus = PInvoke.GetFocus();
-        bool hiddenChild = !focus.IsNull && PInvoke.IsChild(Handle, focus) && !PInvoke.IsWindowVisible(focus);
-        if (hiddenChild || (focus.IsNull && PInvoke.GetForegroundWindow() == Handle))
-        {
-            PInvoke.SetFocus(_list.Handle);
-        }
+        LoadPanel();
     }
 
     /// <summary>
@@ -380,7 +348,7 @@ internal sealed unsafe partial class EditorWindow
             items[i] = s_addMenu[i] is { } kind ? StepText.KindName(kind) : null;
         }
 
-        int chosen = PopupChoice.ChooseIndex(Handle, _add.Hwnd, items, new bool[items.Length], _palette, _fonts,
+        int chosen = PopupChoice.ChooseIndex(_host.Window, _add.Hwnd, items, new bool[items.Length], _palette, _fonts,
             _host.Modal);
         return chosen >= 0 ? s_addMenu[chosen] : null;
     }

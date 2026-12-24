@@ -4,6 +4,7 @@ using Precisio.App.Ui;
 using Precisio.Core.Hotkeys;
 using Precisio.Core.Input;
 using Precisio.Core.Settings;
+using Precisio.Core.Windowing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -15,7 +16,7 @@ namespace Precisio.App;
 /// <summary>
 /// Pengaturan, after "Pengaturan (ID)" in docs/design/Precisio-UI.figcraft: hotkeys, theme, language, always on top
 /// and minimize to tray. A page inside the main window, below its title bar, in place of the tabs; the main window
-/// owns the title bar, the theme, the DPI and the fonts. Nothing changes until Simpan.
+/// owns the size, the title bar, the theme, the DPI and the fonts. Nothing changes until Simpan.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
 internal sealed unsafe class SettingsPage : Window
@@ -29,6 +30,10 @@ internal sealed unsafe class SettingsPage : Window
     private const int Padding = 16;
     private const int ContentWidth = ClientWidth - 2 * Padding;
     private const int HotkeyFieldWidth = 160;
+
+    /// <summary>Tema's track and Bahasa's select, which stand under each other.</summary>
+    private const int ChoiceWidth = 272;
+    private const int FooterHeight = 65;
     private static bool s_registered;
 
     private static readonly ThemeChoice[] s_themes = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
@@ -39,7 +44,6 @@ internal sealed unsafe class SettingsPage : Window
     private readonly HWND _parent;
     private readonly Action<SettingsChoice> _onSave;
     private readonly Action<HWND?> _setCapture;
-    private readonly Action _heightChanged;
     private readonly Action _onClosed;
     private readonly bool _initialAlwaysOnTop;
     private readonly bool _initialMinimizeToTray;
@@ -67,7 +71,7 @@ internal sealed unsafe class SettingsPage : Window
     private bool _closing;
 
     private SettingsPage(HWND parent, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
-        Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action heightChanged, Action onClosed)
+        Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action onClosed)
     {
         _parent = parent;
         _palette = palette;
@@ -80,7 +84,6 @@ internal sealed unsafe class SettingsPage : Window
         _hotkeys = current.Hotkeys;
         _onSave = onSave;
         _setCapture = setCapture;
-        _heightChanged = heightChanged;
         _onClosed = onClosed;
     }
 
@@ -88,25 +91,20 @@ internal sealed unsafe class SettingsPage : Window
     {
         Heading,
         Body,
-        Label,
         Help,
         Error,
         Warning,
     }
 
-    /// <summary>The page's height in physical pixels, from the first hotkey heading to below Simpan.</summary>
-    public int PageHeight { get; private set; }
-
     /// <summary>
-    /// Creates the page at <paramref name="top"/> in <paramref name="parent"/>'s client area and focuses the first
+    /// Creates the page at <paramref name="bounds"/> in <paramref name="parent"/>'s client area and focuses the first
     /// hotkey field. The fonts stay the parent's: it hands new ones over with <see cref="SetTheme"/>.
     /// </summary>
     /// <param name="onSave">Simpan: apply and store the choices. The page closes first.</param>
     /// <param name="setCapture">Sends every key to a hotkey field while it captures; <c>null</c> ends that.</param>
-    /// <param name="heightChanged">The page grew or shrank, after a hotkey message came or went.</param>
     /// <param name="onClosed">Runs before the page goes, so the parent can show its tabs again and keep the focus.</param>
-    public static SettingsPage Open(HWND parent, int top, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
-        Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action heightChanged, Action onClosed)
+    public static SettingsPage Open(HWND parent, RECT bounds, SettingsChoice current, Palette palette, Fonts fonts, uint dpi,
+        Action<SettingsChoice> onSave, Action<HWND?> setCapture, Action onClosed)
     {
         if (!s_registered)
         {
@@ -114,9 +112,9 @@ internal sealed unsafe class SettingsPage : Window
             s_registered = true;
         }
 
-        var page = new SettingsPage(parent, current, palette, fonts, dpi, onSave, setCapture, heightChanged, onClosed);
+        var page = new SettingsPage(parent, current, palette, fonts, dpi, onSave, setCapture, onClosed);
         page.Create(ClassName, Strings.TitleSettings, Style, WINDOW_EX_STYLE.WS_EX_CONTROLPARENT,
-            0, top, Scale.By(ClientWidth, dpi), 0, parent);
+            bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, parent);
         page.Initialize();
         PInvoke.SetFocus(page._hotkeyFields[HotkeyAction.StartStop].Hwnd);
         return page;
@@ -173,7 +171,8 @@ internal sealed unsafe class SettingsPage : Window
 
     /// <summary>
     /// A clash with another Precisio hotkey is an error and blocks Simpan. A key people type with, or one another
-    /// program registered, only gets a warning: Precisio takes it from them while it runs.
+    /// program registered, only gets a warning: Precisio takes it from them while it runs, as the help below the
+    /// fields says.
     /// </summary>
     private void CheckHotkeys()
     {
@@ -187,16 +186,17 @@ internal sealed unsafe class SettingsPage : Window
 
             if (_hotkeys.ConflictsOf(action) is [var other, ..])
             {
-                _hotkeyMessages[action] = (Format(Strings.HotkeyConflict, HotkeyName(other)), FieldTone.Error);
+                string name = other == HotkeyAction.StartStop ? Strings.HotkeyStartStopShort : HotkeyName(other);
+                _hotkeyMessages[action] = (Format(Strings.HotkeyConflict, name), FieldTone.Error);
             }
             else if (action != HotkeyAction.Emergency && HotkeyBindings.BlocksTyping(chord))
             {
                 // The emergency stop is armed only while something runs, so it never gets in the way of typing.
-                _hotkeyMessages[action] = (Format(Strings.HotkeyBlocksTyping, chord), FieldTone.Warning);
+                _hotkeyMessages[action] = (Strings.HotkeyBlocksTyping, FieldTone.Warning);
             }
             else if (HotkeyProbe.IsTakenElsewhere(Handle, chord))
             {
-                _hotkeyMessages[action] = (Format(Strings.HotkeyShared, chord), FieldTone.Warning);
+                _hotkeyMessages[action] = (Strings.HotkeySharedShort, FieldTone.Warning);
             }
         }
 
@@ -297,8 +297,8 @@ internal sealed unsafe class SettingsPage : Window
         }
     }
 
-    /// <summary>Takes the main window's theme, fonts and DPI, and moves below its title bar.</summary>
-    public void SetTheme(Palette palette, Fonts fonts, uint dpi, int top)
+    /// <summary>Takes the main window's theme, fonts, DPI, and the page's place in it.</summary>
+    public void SetTheme(Palette palette, Fonts fonts, uint dpi, RECT bounds)
     {
         _palette = palette;
         _fonts = fonts;
@@ -308,12 +308,8 @@ internal sealed unsafe class SettingsPage : Window
             field.SetTheme(_palette, _fonts, _dpi);
         }
 
-        PInvoke.SetWindowPos(Handle, default, 0, top, 0, 0,
-            SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-
-        // No height callback: the main window lays itself out next, and on a DPI change it must size itself once,
-        // to the rectangle Windows suggests, not first at its old place.
-        Layout(notify: false);
+        Place(Handle, bounds);
+        Layout();
         RedrawAll();
     }
 
@@ -450,9 +446,8 @@ internal sealed unsafe class SettingsPage : Window
 
     private int S(int pixels) => Scale.By(pixels, _dpi);
 
-    private void Layout(bool notify = true)
+    private void Layout()
     {
-        int oldHeight = PageHeight;
         HDC measureDc = PInvoke.CreateCompatibleDC(default);
         var measure = new Canvas(measureDc);
         try
@@ -464,13 +459,6 @@ internal sealed unsafe class SettingsPage : Window
             measure.Dispose();
             PInvoke.DeleteDC(measureDc);
         }
-
-        PInvoke.SetWindowPos(Handle, default, 0, 0, S(ClientWidth), PageHeight,
-            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        if (notify && oldHeight != 0 && oldHeight != PageHeight)
-        {
-            _heightChanged();
-        }
     }
 
     private void LayoutWith(ref Canvas measure)
@@ -478,26 +466,28 @@ internal sealed unsafe class SettingsPage : Window
         _texts.Clear();
         int left = S(Padding);
         int width = S(ContentWidth);
+        int right = left + width;
+        int fieldHeight = S(36);
         int y = S(16);
 
-        // Hotkey
+        // Hotkey: the name, and under it what to know about the key; the field on the right.
         _texts.Add((Strings.SettingsHotkeys, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(10);
-        int fieldWidth = S(HotkeyFieldWidth);
+        int hotkeyLeft = right - S(HotkeyFieldWidth);
+        int nameWidth = hotkeyLeft - S(12) - left;
         foreach (HotkeyAction action in HotkeyBindings.Actions)
         {
-            _texts.Add((HotkeyName(action), Rect(left, y + S(8), width - fieldWidth - S(12), S(20)), TextStyle.Body));
-            Place(_hotkeyFields[action].Hwnd, Rect(left + width - fieldWidth, y, fieldWidth, S(36)));
-            y += S(36);
+            int nameTop = y + S(8);
             if (_hotkeyMessages.TryGetValue(action, out var message))
             {
-                int height = measure.MeasureHeight(message.Text, _fonts.Small, width);
-                _texts.Add((message.Text, Rect(left, y + S(6), width, height),
+                nameTop = y;
+                _texts.Add((message.Text, Rect(left, y + S(20), nameWidth, S(16)),
                     message.Tone == FieldTone.Error ? TextStyle.Error : TextStyle.Warning));
-                y += S(6) + height;
             }
 
-            y += S(10);
+            _texts.Add((HotkeyName(action), Rect(left, nameTop, nameWidth, S(20)), TextStyle.Body));
+            Place(_hotkeyFields[action].Hwnd, Rect(hotkeyLeft, y, S(HotkeyFieldWidth), fieldHeight));
+            y += fieldHeight + S(10);
         }
 
         int helpHeight = measure.MeasureHeight(Strings.HotkeyHelp, _fonts.Small, width);
@@ -509,46 +499,51 @@ internal sealed unsafe class SettingsPage : Window
         // Tampilan
         _texts.Add((Strings.SettingsAppearance, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
-        _texts.Add((Strings.SettingsTheme, Rect(left, y, width, S(16)), TextStyle.Label));
-        y += S(16) + S(6);
-        _themeTrack = Rect(left, y, width, S(36));
-        int segment = (width - S(6)) / _themeButtons.Length;
-        for (int i = 0; i < _themeButtons.Length; i++)
+        int choiceLeft = right - S(ChoiceWidth);
+        _texts.Add((Strings.SettingsTheme, Rect(left, y, choiceLeft - left, fieldHeight), TextStyle.Body));
+        _themeTrack = Rect(choiceLeft, y, S(ChoiceWidth), fieldHeight);
+        var labels = new int[_themeButtons.Length];
+        for (int i = 0; i < labels.Length; i++)
         {
-            Place(_themeButtons[i].Hwnd, Rect(left + S(3) + i * segment, y + S(3), segment, S(30)));
+            labels[i] = measure.MeasureWidth(_themeButtons[i].Text, _fonts.BodyStrong); // Bold once chosen.
         }
 
-        y += S(36) + S(16);
-        _texts.Add((Strings.SettingsLanguage, Rect(left, y, width, S(16)), TextStyle.Label));
-        y += S(16) + S(6);
-        Place(_languageSelect.Hwnd, Rect(left, y, width, S(36)));
-        y += S(36) + S(20);
+        int[] ends = SegmentTrack.Ends(labels, S(ChoiceWidth) - S(6), S(24));
+        for (int i = 0; i < ends.Length; i++)
+        {
+            int start = i == 0 ? 0 : ends[i - 1];
+            Place(_themeButtons[i].Hwnd, Rect(choiceLeft + S(3) + start, y + S(3), ends[i] - start, S(30)));
+        }
+
+        y += fieldHeight + S(12);
+        _texts.Add((Strings.SettingsLanguage, Rect(left, y, choiceLeft - left, fieldHeight), TextStyle.Body));
+        Place(_languageSelect.Hwnd, Rect(choiceLeft, y, S(ChoiceWidth), fieldHeight));
+        y += fieldHeight + S(20);
         _separator = Rect(left, y, width, Math.Max(1, S(1)));
         y += S(1) + S(20);
 
         // Umum
         _texts.Add((Strings.SettingsGeneral, Rect(left, y, width, S(20)), TextStyle.Heading));
         y += S(20) + S(12);
+        int x = left;
         foreach (OwnerButton checkbox in new[] { _alwaysOnTop, _minimizeToTray })
         {
             int checkboxWidth = S(24) + measure.MeasureWidth(checkbox.Text, _fonts.Body) + S(4);
-            Place(checkbox.Hwnd, Rect(left, y - S(2), checkboxWidth, S(24)));
-            y += S(20) + S(12);
+            Place(checkbox.Hwnd, Rect(x, y - S(2), checkboxWidth, S(24)));
+            x += checkboxWidth + S(20);
         }
 
-        y += S(8);
-
-        // Footer
-        _footerLine = Rect(0, y, S(ClientWidth), Math.Max(1, S(1)));
-        int buttonTop = y + S(1) + S(12);
+        // Footer, at the bottom of the page
+        PInvoke.GetClientRect(Handle, out RECT client);
+        int footerTop = client.bottom - S(FooterHeight);
+        _footerLine = Rect(0, footerTop, client.right, Math.Max(1, S(1)));
+        int buttonTop = footerTop + S(1) + S(12);
         int restoreWidth = ButtonPainter.Width(ref measure, _restore, _fonts, _dpi);
         int cancelWidth = ButtonPainter.Width(ref measure, _cancel, _fonts, _dpi);
         int saveWidth = ButtonPainter.Width(ref measure, _save, _fonts, _dpi);
-        int right = left + width;
-        Place(_restore.Hwnd, Rect(left, buttonTop, restoreWidth, S(36)));
-        Place(_save.Hwnd, Rect(right - saveWidth, buttonTop, saveWidth, S(36)));
-        Place(_cancel.Hwnd, Rect(right - saveWidth - S(8) - cancelWidth, buttonTop, cancelWidth, S(36)));
-        PageHeight = y + S(64);
+        Place(_restore.Hwnd, Rect(left, buttonTop, restoreWidth, fieldHeight));
+        Place(_save.Hwnd, Rect(right - saveWidth, buttonTop, saveWidth, fieldHeight));
+        Place(_cancel.Hwnd, Rect(right - saveWidth - S(8) - cancelWidth, buttonTop, cancelWidth, fieldHeight));
     }
 
     private void Paint()
@@ -576,7 +571,14 @@ internal sealed unsafe class SettingsPage : Window
                     TextStyle.Warning => (_fonts.Small, p.Warning),
                     _ => (_fonts.Small, p.MutedForeground),
                 };
-                canvas.Text(text, rect, font, color, DRAW_TEXT_FORMAT.DT_WORDBREAK | DRAW_TEXT_FORMAT.DT_NOPREFIX);
+                if (style == TextStyle.Help)
+                {
+                    canvas.Text(text, rect, font, color, DRAW_TEXT_FORMAT.DT_WORDBREAK);
+                }
+                else
+                {
+                    canvas.Label(text, rect, font, color);
+                }
             }
 
             canvas.Fill(_hotkeySeparator, p.Border);

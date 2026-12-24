@@ -17,6 +17,9 @@ namespace Precisio.App.Ui;
 internal enum TitleButtons
 {
     None = 0,
+
+    /// <summary>←, in the logo's place while <see cref="TitleBar.ShowBack"/>.</summary>
+    Back = 16,
     Settings = 1,
     Pin = 2,
     Minimize = 4,
@@ -39,7 +42,9 @@ internal sealed unsafe class TitleBar
     private const int RightPadding = 6;
     private const int LogoLeft = 14;
     private const int LogoSize = 18;
+    private const int BackLeft = LogoLeft + (LogoSize - ButtonSize) / 2;
     private const int TextGap = 8;
+    private const string UnsavedDot = " •";
 
     private static readonly bool s_windows11 = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
@@ -57,15 +62,16 @@ internal sealed unsafe class TitleBar
     private bool _pinned;
     private bool _settingsActive;
     private bool _minimizesToTray;
+    private bool _showBack;
     private uint _dpi = 96;
     private int _clientWidth;
 
     /// <summary>
-    /// Creates the buttons as children of <paramref name="window"/>, in the order Settings, Pin, Minimize, Close.
+    /// Creates the buttons as children of <paramref name="window"/>, in the order Back, Settings, Pin, Minimize, Close.
     /// Construct it before the window's other controls, because creation order is the Tab order.
     /// </summary>
     /// <param name="firstId">Control id of the first button; the others follow.</param>
-    /// <param name="onButton">Called for Settings and Pin. The title bar handles Minimize and Close itself.</param>
+    /// <param name="onButton">Called for Back, Settings and Pin. The title bar handles Minimize and Close itself.</param>
     public TitleBar(HWND window, TitleButtons buttons, bool resizable, int firstId, Action<TitleButtons> onButton)
     {
         _window = window;
@@ -75,7 +81,10 @@ internal sealed unsafe class TitleBar
 
         _tooltip = CreateTooltip(window);
         int id = firstId;
-        foreach (TitleButtons kind in new[] { TitleButtons.Settings, TitleButtons.Pin, TitleButtons.Minimize, TitleButtons.Close })
+        foreach (TitleButtons kind in new[]
+        {
+            TitleButtons.Back, TitleButtons.Settings, TitleButtons.Pin, TitleButtons.Minimize, TitleButtons.Close,
+        })
         {
             if ((buttons & kind) != 0)
             {
@@ -99,6 +108,24 @@ internal sealed unsafe class TitleBar
 
     /// <summary>Drawn smaller and muted after the title, cut with an ellipsis where it would reach the buttons.</summary>
     public string? Detail { get; set; }
+
+    /// <summary>Whether a dot follows <see cref="Detail"/>; it still shows when the detail is cut.</summary>
+    public bool Unsaved { get; set; }
+
+    /// <summary>Whether ← stands in the logo's place.</summary>
+    public bool ShowBack
+    {
+        get => _showBack;
+        set
+        {
+            if (_showBack != value && Find(TitleButtons.Back) is { } back)
+            {
+                _showBack = value;
+                PInvoke.ShowWindow(back, value ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
+                Invalidate();
+            }
+        }
+    }
 
     /// <summary>Whether Pin shows as on. Also sets the button's accessible name and tooltip.</summary>
     public bool Pinned
@@ -165,7 +192,7 @@ internal sealed unsafe class TitleBar
     /// <summary>The bar's bottom in client pixels.</summary>
     public int Bottom(uint dpi) => Scale.By(Height, dpi);
 
-    /// <summary>Places the buttons at the right end of the bar.</summary>
+    /// <summary>Places the buttons: ← at the left end of the bar, the others at the right end.</summary>
     public void Layout(int clientWidth, uint dpi)
     {
         _clientWidth = clientWidth;
@@ -173,11 +200,12 @@ internal sealed unsafe class TitleBar
         int size = Scale.By(ButtonSize, dpi);
         int top = (Bottom(dpi) - size) / 2;
         int x = FirstButtonLeft(clientWidth, dpi);
-        foreach ((_, HWND hwnd, _) in _buttons)
+        foreach ((TitleButtons kind, HWND hwnd, _) in _buttons)
         {
-            PInvoke.SetWindowPos(hwnd, default, x, top, size, size,
+            bool back = kind == TitleButtons.Back;
+            PInvoke.SetWindowPos(hwnd, default, back ? Scale.By(BackLeft, dpi) : x, top, size, size,
                 SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-            x += size + Scale.By(ButtonGap, dpi);
+            x += back ? 0 : size + Scale.By(ButtonGap, dpi);
         }
     }
 
@@ -199,21 +227,31 @@ internal sealed unsafe class TitleBar
         int logo = S(LogoSize);
         int logoLeft = S(LogoLeft);
         int logoTop = (bottom - logo) / 2;
-        Logo.Paint(ref canvas, new RECT { left = logoLeft, top = logoTop, right = logoLeft + logo, bottom = logoTop + logo },
-            palette.Primary, palette.PrimaryForeground);
+        if (!_showBack)
+        {
+            Logo.Paint(ref canvas, new RECT { left = logoLeft, top = logoTop, right = logoLeft + logo, bottom = logoTop + logo },
+                palette.Primary, palette.PrimaryForeground);
+        }
 
         Rgb titleInk = _active ? palette.Foreground : palette.MutedForeground;
         int textLeft = logoLeft + logo + S(TextGap);
-        int textRight = _buttons.Count == 0 ? clientWidth - S(TextGap) : FirstButtonLeft(clientWidth, dpi) - S(TextGap);
+        int textRight = RightButtons == 0 ? clientWidth - S(TextGap) : FirstButtonLeft(clientWidth, dpi) - S(TextGap);
         int titleWidth = Math.Min(canvas.MeasureWidth(Title, fonts.BodyStrong), Math.Max(0, textRight - textLeft));
         canvas.Label(Title, new RECT { left = textLeft, right = textLeft + titleWidth, bottom = bottom }, fonts.BodyStrong, titleInk);
 
         if (Detail is { Length: > 0 } detail)
         {
             int detailLeft = textLeft + titleWidth + S(TextGap);
-            if (detailLeft < textRight)
+            int dotWidth = Unsaved ? canvas.MeasureWidth(UnsavedDot, fonts.Small) : 0;
+            int detailRight = Math.Min(detailLeft + canvas.MeasureWidth(detail, fonts.Small), textRight - dotWidth);
+            if (detailLeft < detailRight)
             {
-                canvas.Label(detail, new RECT { left = detailLeft, right = textRight, bottom = bottom }, fonts.Small, palette.MutedForeground);
+                canvas.Label(detail, new RECT { left = detailLeft, right = detailRight, bottom = bottom }, fonts.Small, palette.MutedForeground);
+                if (Unsaved)
+                {
+                    canvas.Label(UnsavedDot, new RECT { left = detailRight, right = detailRight + dotWidth, bottom = bottom },
+                        fonts.Small, palette.MutedForeground);
+                }
             }
         }
     }
@@ -347,9 +385,12 @@ internal sealed unsafe class TitleBar
         }
     }
 
+    /// <summary>How many buttons stand at the right end: all but ←.</summary>
+    private int RightButtons => _buttons.Count - (Find(TitleButtons.Back) is null ? 0 : 1);
+
     private int FirstButtonLeft(int clientWidth, uint dpi) =>
         clientWidth - Scale.By(RightPadding, dpi)
-        - _buttons.Count * Scale.By(ButtonSize, dpi) - Math.Max(0, _buttons.Count - 1) * Scale.By(ButtonGap, dpi);
+        - RightButtons * Scale.By(ButtonSize, dpi) - Math.Max(0, RightButtons - 1) * Scale.By(ButtonGap, dpi);
 
     /// <summary>
     /// The height of the sizing frame at the window's DPI, which is also how far a maximized window overhangs.
@@ -388,7 +429,7 @@ internal sealed unsafe class TitleBar
         // Pin while pinned and ⚙ while Pengaturan shows look pressed in; a disabled button never does.
         bool on = !disabled && ((kind == TitleButtons.Pin && _pinned) || (kind == TitleButtons.Settings && _settingsActive));
         Rgb? fill = null;
-        Rgb ink = p.MutedForeground;
+        Rgb ink = kind == TitleButtons.Back ? p.Foreground : p.MutedForeground;
         if (kind == TitleButtons.Close && (hot || pressed))
         {
             fill = p.Destructive;
@@ -426,6 +467,12 @@ internal sealed unsafe class TitleBar
 
         switch (kind)
         {
+            case TitleButtons.Back:
+                Line(20, 14, 8, 14, ref canvas);
+                Line(13, 9, 8, 14, ref canvas);
+                Line(8, 14, 13, 19, ref canvas);
+                break;
+
             case TitleButtons.Settings:
                 Line(8, 9.5f, 11, 9.5f, ref canvas);
                 Line(15, 9.5f, 20, 9.5f, ref canvas);
@@ -475,6 +522,7 @@ internal sealed unsafe class TitleBar
 
     private string Name(TitleButtons kind) => kind switch
     {
+        TitleButtons.Back => Strings.TitleBack,
         TitleButtons.Settings => Strings.TitleSettings,
         TitleButtons.Pin => PinName(),
         TitleButtons.Minimize => MinimizeName(),
@@ -484,13 +532,14 @@ internal sealed unsafe class TitleBar
     private void AddButton(TitleButtons kind, int id)
     {
         string name = Name(kind);
+        WINDOW_STYLE visible = kind == TitleButtons.Back ? default : WINDOW_STYLE.WS_VISIBLE;
 
         HWND hwnd;
         fixed (char* className = "BUTTON")
         fixed (char* text = name)
         {
             hwnd = PInvoke.CreateWindowEx(default, className, text,
-                WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW,
+                WINDOW_STYLE.WS_CHILD | visible | WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)Native.BS_OWNERDRAW,
                 0, 0, 0, 0, _window, (HMENU)(nint)id, Instance, null);
         }
 

@@ -68,14 +68,35 @@ internal static unsafe class ButtonPainter
                 canvas.StrokeRounded(rect, radius, Math.Max(1, S(1)), Fade(p.ControlBorder));
                 RECT text = rect;
                 text.left += S(12);
-                text.right -= S(36);
+                text.right -= S(28);
                 canvas.Label(button.Text, text, fonts.Body, Fade(p.Foreground));
-                float cx = rect.right - S(18);
+                PaintChevron(ref canvas, rect.right - S(18), rect, Fade(p.MutedForeground), dpi);
+                break;
+            }
+
+            case ButtonKind.KeyList:
+            {
+                // The frame begins in the key field on the left, which draws its own part of it.
+                bool ringed = !button.Beside.IsNull && PInvoke.GetFocus() == button.Beside;
+                RECT frame = rect with { left = rect.left - S(8) };
+                canvas.FillRounded(frame, radius, quiet);
+                int line = Math.Max(1, S(1));
+                canvas.Fill(rect with { right = rect.left + line }, p.Border);
+                canvas.StrokeRounded(frame, radius, ringed ? S(2) : line, ringed ? p.Ring : Fade(p.ControlBorder));
+                PaintChevron(ref canvas, (rect.left + rect.right) / 2f, rect, Fade(p.MutedForeground), dpi);
+                break;
+            }
+
+            case ButtonKind.Dismiss:
+            {
+                canvas.FillRounded(rect, radius, quiet);
+                float cx = (rect.left + rect.right) / 2f;
                 float cy = (rect.top + rect.bottom) / 2f;
-                float arm = S(4);
+                float arm = 4.5f * dpi / 96f;
                 float stroke = Math.Max(1.25f, S(1) * 1.5f);
-                canvas.Line(cx - arm, cy - arm / 2, cx, cy + arm / 2, stroke, Fade(p.MutedForeground));
-                canvas.Line(cx, cy + arm / 2, cx + arm, cy - arm / 2, stroke, Fade(p.MutedForeground));
+                Rgb ink = Fade(p.Foreground.Over(p.MutedForeground, hover));
+                canvas.Line(cx - arm, cy - arm, cx + arm, cy + arm, stroke, ink);
+                canvas.Line(cx + arm, cy - arm, cx - arm, cy + arm, stroke, ink);
                 break;
             }
 
@@ -183,6 +204,16 @@ internal static unsafe class ButtonPainter
         }
     }
 
+    /// <summary>⌄, 8 px wide, centred on <paramref name="cx"/> and in the height of <paramref name="rect"/>.</summary>
+    private static void PaintChevron(ref Canvas canvas, float cx, RECT rect, Rgb ink, uint dpi)
+    {
+        float cy = (rect.top + rect.bottom) / 2f;
+        float arm = Scale.By(4, dpi);
+        float stroke = Math.Max(1.25f, Scale.By(1, dpi) * 1.5f);
+        canvas.Line(cx - arm, cy - arm / 2, cx, cy + arm / 2, stroke, ink);
+        canvas.Line(cx, cy + arm / 2, cx + arm, cy - arm / 2, stroke, ink);
+    }
+
     /// <summary>
     /// The answer to <c>WM_CTLCOLORBTN</c>: what Windows erases a button with before <c>WM_DRAWITEM</c>. Its own light
     /// grey would flash when a button appears, most of all in dark mode.
@@ -211,8 +242,8 @@ internal static unsafe class ButtonPainter
         }
     }
 
-    /// <summary>The width a button needs for its label and hint, with 16 px padding on each side.</summary>
-    public static int Width(ref Canvas measure, OwnerButton button, Fonts fonts, uint dpi)
+    /// <summary>The width a button needs for its label and hint, with <paramref name="padding"/> on each side.</summary>
+    public static int Width(ref Canvas measure, OwnerButton button, Fonts fonts, uint dpi, int padding = 16)
     {
         int width = measure.MeasureWidth(button.Text, fonts.Body);
         if (button.Hint is { } hint)
@@ -220,6 +251,6 @@ internal static unsafe class ButtonPainter
             width += Scale.By(8, dpi) + measure.MeasureWidth(hint, fonts.Small);
         }
 
-        return width + Scale.By(32, dpi);
+        return width + Scale.By(2 * padding, dpi);
     }
 }

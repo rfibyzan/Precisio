@@ -43,13 +43,17 @@ internal static class Keycaps
     {
         int top = centerY - height / 2;
         int end = x;
+        int ellipsis = canvas.MeasureWidth("…", font);
+        bool cut = Measure(ref canvas, keys, height, font, dpi) > right - x;
+
+        // A cut chord always says so: the keys before the … leave it room.
+        int limit = cut ? right - ellipsis - Scale.By(Gap, dpi) : right;
         for (int i = 0; i < keys.Count; i++)
         {
             string name = keys[i].Name;
             int width = CapWidth(ref canvas, name, height, font, dpi);
-            if (x + width > right)
+            if (x + width > limit)
             {
-                int ellipsis = canvas.MeasureWidth("…", font);
                 if (x + ellipsis <= right)
                 {
                     canvas.Label("…", new RECT { left = x, top = top, right = x + ellipsis, bottom = top + height }, font,

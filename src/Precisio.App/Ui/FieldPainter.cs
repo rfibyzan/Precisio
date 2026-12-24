@@ -17,19 +17,23 @@ internal static unsafe class FieldPainter
         PInvoke.SendMessage(field.Edit, Native.EM_SETMARGINS, Native.EC_LEFTMARGIN | Native.EC_RIGHTMARGIN, 0);
 
         int S(int pixels) => Scale.By(pixels, dpi);
-        int prefix = field.Prefix is null ? 0 : measure.MeasureWidth(field.Prefix, fonts.Body) + S(8);
-        int suffix = field.Suffix is null ? 0 : measure.MeasureWidth(field.Suffix, fonts.Body) + S(8);
-        int width = frame.right - frame.left - S(24) - prefix - suffix;
+        (int left, int right, int gap) = Insets(field);
+        int prefix = field.Prefix is null ? 0 : measure.MeasureWidth(field.Prefix, fonts.Body) + S(gap);
+        int suffix = field.Suffix is null ? 0 : measure.MeasureWidth(field.Suffix, fonts.Body) + S(gap);
+        int width = frame.right - frame.left - S(left) - S(right) - prefix - suffix;
         int height = frame.bottom - frame.top;
         if (multiline)
         {
-            Place(field.Edit, frame.left + S(12) + prefix, frame.top + S(8), width, height - S(16));
+            Place(field.Edit, frame.left + S(left) + prefix, frame.top + S(8), width, height - S(16));
             return;
         }
 
         int lineHeight = LineHeight(fonts.Body);
-        Place(field.Edit, frame.left + S(12) + prefix, frame.top + (height - lineHeight) / 2, width, lineHeight);
+        Place(field.Edit, frame.left + S(left) + prefix, frame.top + (height - lineHeight) / 2, width, lineHeight);
     }
+
+    /// <summary>The space left of the prefix, right of the suffix, and between either and the value.</summary>
+    private static (int Left, int Right, int Gap) Insets(TextField field) => field.Compact ? (10, 8, 6) : (12, 12, 8);
 
     /// <summary>The rounded frame: red with an error, the ring colour with focus, faded when disabled.</summary>
     public static void PaintFrame(ref Canvas canvas, TextField field, bool focused, Palette p, Fonts fonts, uint dpi)
@@ -45,18 +49,19 @@ internal static unsafe class FieldPainter
         canvas.FillRounded(field.Frame, S(6), p.Background);
         canvas.StrokeRounded(field.Frame, S(6), focused ? S(2) : Math.Max(1, S(1)), border);
 
+        (int left, int right, _) = Insets(field);
         Rgb muted = enabled ? p.MutedForeground : p.MutedForeground.Over(p.Background, 0.5);
         if (field.Prefix is { } prefix)
         {
             RECT text = field.Frame;
-            text.left += S(12);
+            text.left += S(left);
             canvas.Label(prefix, text, fonts.Body, muted);
         }
 
         if (field.Suffix is { } suffix)
         {
             RECT text = field.Frame;
-            text.right -= S(12);
+            text.right -= S(right);
             canvas.Label(suffix, text, fonts.Body, muted, DRAW_TEXT_FORMAT.DT_RIGHT);
         }
     }

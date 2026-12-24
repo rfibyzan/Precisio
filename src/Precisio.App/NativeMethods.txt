@@ -160,6 +160,7 @@ GetForegroundWindow
 ClientToScreen
 GetCapture
 ScreenToClient
+GetDoubleClickTime
 // Settings window and remembered position
 MonitorFromWindow
 MonitorFromRect

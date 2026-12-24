@@ -14,6 +14,9 @@ public enum EditorCommand
     Save,
     Wrap,
     Unwrap,
+
+    /// <summary>Back to the Macro tab.</summary>
+    Back,
 }
 
 /// <summary>Which modifier keys are down with a key press.</summary>
@@ -36,14 +39,15 @@ public enum ShortcutFocus
 public static class EditorShortcuts
 {
     /// <summary>
-    /// Like <see cref="Find(Key, ShortcutModifiers)"/>, except that a text field keeps every shortcut but Save and
-    /// Duplicate for itself, and the key capture field keeps them all.
+    /// Like <see cref="Find(Key, ShortcutModifiers)"/>, except that a text field keeps every shortcut but Save,
+    /// Duplicate and Back for itself, and the key capture field keeps them all.
     /// </summary>
     public static EditorCommand? Find(Key key, ShortcutModifiers modifiers, ShortcutFocus focus) => focus switch
     {
         ShortcutFocus.KeyCapture => null,
-        ShortcutFocus.TextField => Find(key, modifiers) is EditorCommand.Save or EditorCommand.Duplicate
-            ? Find(key, modifiers)
+        ShortcutFocus.TextField => Find(key, modifiers) is
+            (EditorCommand.Save or EditorCommand.Duplicate or EditorCommand.Back) and var command
+            ? command
             : null,
         _ => Find(key, modifiers),
     };
@@ -66,6 +70,7 @@ public static class EditorShortcuts
         (0x53, var m) when m == Ctrl => EditorCommand.Save, // S
         (0x47, var m) when m == Ctrl => EditorCommand.Wrap, // G
         (0x47, var m) when m == CtrlShift => EditorCommand.Unwrap,
+        (0x25, var m) when m == Alt => EditorCommand.Back, // Left
         _ => null,
     };
 }
