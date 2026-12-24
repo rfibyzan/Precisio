@@ -1,5 +1,7 @@
 # Desain: Pengaturan di dalam jendela utama
 
+> Catatan: tinggi halaman dan letak pesan hotkey di sini sudah diganti oleh `2026-12-24-editor-in-main-window-design.md`: jendela tidak lagi berubah ukuran saat Pengaturan dibuka. Aturan lainnya tetap.
+
 Mengganti cara Pengaturan dibuka dari spec 7.2 (`2026-12-12-settings-window-design.md`). Isi Pengaturan, aturan hotkey (7.3), tray (7.4), dan bahasa (7.5) tidak berubah.
 
 ## Tujuan

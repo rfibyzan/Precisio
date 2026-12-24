@@ -176,6 +176,8 @@ JSON versi 1. Format ini belum pernah dirilis, jadi tidak ada migrasi. Serialisa
 
 ## Editor (Precisio.App)
 
+> Catatan: cara membuka editor (jendela terpisah, 760 × 612) dan letak panelnya sudah diganti oleh `2026-12-24-editor-in-main-window-design.md`: editor sekarang halaman di dalam jendela utama, dan kembali ke tab Macro tidak lagi bertanya. Model macro, format file, dan aturan langkah di dokumen ini tetap berlaku.
+
 Jendela terpisah, dibuka dari tab Macro lewat "Edit langkah…" atau "Baru". Ukuran awal 760 × 612 dan bisa diperbesar. Tata letak mengikuti desain `docs/design/Precisio-UI.figcraft`: layar "Editor Macro / Blok", "Menu Tambah langkah (blok)", dan "Inspector / Ulangi". Layar "Editor Macro / Klik" memakai model lama (jeda per langkah) dan tidak berlaku lagi.
 
 ```

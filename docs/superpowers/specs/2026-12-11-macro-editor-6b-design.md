@@ -2,6 +2,8 @@
 
 Status: disetujui pemilik proyek (2026-12-11).
 
+> Catatan: letak dan ukuran panel di sini (panel kanan, jendela minimum 760 × 612) sudah diganti oleh `2026-12-24-editor-in-main-window-design.md`: panel sekarang di bawah daftar, paling banyak dua baris isian. Cara menerapkan perubahan, membaca isian, dan menangkap tombol tetap.
+
 Melanjutkan `docs/superpowers/specs/2026-12-09-macro-block-editor-design.md` (bagian "Panel pengaturan"). Spec induk tetap berlaku. Dokumen ini hanya menetapkan isi panel kanan editor dan perintah Core yang dibutuhkannya.
 
 ## Maksud

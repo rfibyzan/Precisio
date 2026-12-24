@@ -83,12 +83,12 @@ Cara menggambar ikon tray:
   menyembunyikan jendela dan menambah ikon tray. Ditangkap di `WM_SIZE` dengan `SIZE_MINIMIZED`, jadi semua jalan
   tertangani. Bila ikon gagal ditambahkan, jendela tetap minimized di taskbar.
 - Nama dan tooltip tombol minimize menjadi "Minimize ke tray" selama pilihan ini aktif.
-- Editor dan Pengaturan dimiliki jendela utama, jadi Windows menyembunyikan dan menampilkannya bersama jendela itu.
+- Editor dan Pengaturan adalah halaman di jendela utama, jadi ikut tersembunyi dan tampil bersamanya.
 - Tampilkan: `SW_RESTORE`, lalu jendela dibawa ke depan (klik pada ikon tray memberi Precisio izin itu). Ikon
   tray dihapus setiap kali jendela muncul lagi (`WM_WINDOWPOSCHANGED` dengan `SWP_SHOWWINDOW`; `WM_SHOWWINDOW`
   tidak dikirim saat jendela tersembunyi yang minimized dipulihkan).
-- Keluar: sama dengan menutup jendela utama. Bila editor terbuka, jendela ditampilkan dulu supaya pertanyaan
-  "simpan perubahan?" terlihat.
+- Keluar: sama dengan menutup jendela utama. Bila macro berubah dan belum disimpan, jendela ditampilkan dulu supaya
+  pertanyaan "simpan perubahan?" terlihat.
 - Hotkey yang gagal memulai auto clicker karena isian salah saat jendela tersembunyi: jendela ditampilkan tanpa
   diaktifkan, supaya pesan kesalahannya terlihat.
 - Posisi jendela: posisi terakhir yang tidak minimized diingat (`WM_MOVE`), jadi keluar dari tray menyimpan posisi
