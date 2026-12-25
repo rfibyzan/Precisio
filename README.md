@@ -1,12 +1,12 @@
 # Precisio
 
-Precisio is a Windows desktop app that combines an auto clicker with a macro recorder and player. It ships as one portable native `.exe` (about 3.3 MB, no installer, no .NET runtime needed) and is driven mostly by global hotkeys.
+Precisio is a Windows desktop app that combines an auto clicker with a macro recorder and player. It ships as one portable native `.exe` (about 1 MB, no installer, no runtime needed) and is driven mostly by global hotkeys.
 
 ## Features
 
 ### Auto clicker
 
-- Click interval in hours, minutes, seconds, and milliseconds. The minimum is 1 ms, with a warning below 10 ms.
+- Click interval in hours, minutes, seconds, and milliseconds, typed or set with a slider. The minimum is 1 ms, with a warning below 10 ms.
 - Left, right, or middle button; single or double click.
 - Repeat a set number of times, or until stopped.
 - Click at the cursor, or at fixed coordinates chosen with Pick.
@@ -21,7 +21,7 @@ Precisio is a Windows desktop app that combines an auto clicker with a macro rec
 
 ### Macro editor
 
-A macro is a list of steps you can arrange like blocks of code, by hand, from a recording, or both. Record here inserts a new recording after the selected step.
+A macro is a list of steps you can arrange like blocks of code, by hand, from a recording, or both. The list, the settings of the selected step, and the playback settings are side by side in the Macro tab. Record adds a recording at the end, or after the selected step.
 
 - Steps: Wait, Click, Scroll, Move cursor, Keyboard key (a single key or a combination such as `Ctrl+S`), Hold for, and Type text (sent as Unicode, independent of keyboard layout).
 - Blocks: Repeat (N times or forever) and Hold while, nested up to 8 levels deep.
@@ -52,38 +52,35 @@ A macro is a list of steps you can arrange like blocks of code, by hand, from a 
 
 ## Requirements
 
-- Windows 10 or 11, x64.
+- Windows 10 (version 1809 or later) or Windows 11, x64.
 
 ## Building from source
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (10.0.405 or later, pinned in `global.json`).
+You need [Rust](https://rustup.rs) 1.99 or later, and the Visual Studio Build Tools with the "Desktop development with C++" workload (the linker and the Windows SDK).
 
 ```bash
-dotnet build
-dotnet test
-dotnet run --project src/Precisio.App
+cargo run
+cargo test --workspace
+cargo build --release
 ```
 
-The release build is a Native AOT executable:
+The release build is `target/x86_64-pc-windows-msvc/release/Precisio.exe`.
 
-```bash
-dotnet publish src/Precisio.App -c Release -r win-x64
-```
-
-Publishing also needs the MSVC linker from Visual Studio Build Tools (the "Desktop development with C++" workload). Run it from the "x64 Native Tools Command Prompt", or after calling `vcvars64.bat`. The output is `src/Precisio.App/bin/x64/Release/net10.0-windows/win-x64/publish/Precisio.exe`.
+A debug build started with the environment variable `PRECISIO_DRY_RUN` set runs as usual but sends no clicks or keys, which is handy when you work on the interface.
 
 ## Project layout
 
 ```
-src/
-  Precisio.Core/    Logic with no UI: macro model, file format, click scheduler, playback, recorder, settings
-  Precisio.Win32/   Thin wrappers over Win32: hooks, SendInput, high-resolution timer
-  Precisio.App/     The Win32 user interface, drawn with GDI, no UI framework
-tests/
-  Precisio.Core.Tests/
+crates/
+  precisio-core/    Logic with no UI: macro model, file format, click scheduler, playback, recorder, settings
+  precisio-win32/   Thin wrappers over Win32: hooks, SendInput, high-resolution timer
+  precisio/         The Win32 user interface, drawn with GDI, no UI framework
 docs/
+  design/           The interface design (FigCraft)
   research/         Notes on how other tools behave
   superpowers/      Design specs and implementation plans
+tools/
+  logo/             Draws the application icon
 ```
 
-`Precisio.Core` depends on nothing else and talks to the outside world through interfaces (`IInputSimulator`, `IInputRecorder`, `IClock`). The tests use a fake clock, so timing behavior is tested without moving the real mouse or sleeping.
+`precisio-core` contains no unsafe code and talks to the outside world through traits (`InputSimulator`, `Clock`). The tests use a fake clock, so timing behavior is tested without moving the real mouse or sleeping.
