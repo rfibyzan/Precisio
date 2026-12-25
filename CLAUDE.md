@@ -2,7 +2,7 @@
 
 Panduan ini untuk Claude Code saat bekerja di repo **Precisio**. Aplikasinya ditulis dalam **Rust** (keputusan pemilik proyek, 25 Desember 2026) di `crates/`, dengan tampilan dua panel. Desain dan alasannya ada di `docs/superpowers/specs/2026-12-25-two-pane-ui-in-rust-design.md`.
 
-Versi C# lama (`src/`, `tests/`, `Precisio.sln`, `global.json`, `Directory.Build.props`) hanya acuan perilaku. Jangan mengembangkannya. Jangan menghapusnya tanpa persetujuan pemilik proyek; setelah dihapus, buang paragraf ini.
+Versi C# lama tidak ada lagi di repo ini. Bila perlu melihat perilakunya, commit terakhirnya `308e694`. Spec dan rencana sebelum 25 Desember 2026 masih menyebut kelas C#.
 
 **Bahasa:** aplikasi, desain, README, dan komentar kode hanya berbahasa Inggris (sejak 24 Desember 2026). Catatan internal (file ini, `docs/superpowers`, `docs/research`) dan pesan commit berbahasa Indonesia. Catatan lama menyebut label dengan nama Indonesianya; di aplikasi: Pengaturan = Settings, Simpan = Save, Batal = Cancel, Kembalikan default = Restore defaults, Selalu di atas = Always on top, Baru = New, Buka = Open, Rekam = Record, Putar = Play, Rekam di sini = Record here, Tambah langkah = Add step, Duplikat = Duplicate, Hapus = Delete, Kelompokkan = Group, Ulangi = Repeat, Tahan sambil = Hold while, Tekan/Tahan/Mulai tahan/Lepas = Press/Hold/Start holding/Release, Klik mouse = Mouse click, Gerak kursor = Move cursor, Tombol keyboard = Keyboard key, Ketik teks = Type text, Pilih di layar = Pick on screen, Tampilkan Precisio/Hentikan/Keluar = Show Precisio/Stop/Exit.
 

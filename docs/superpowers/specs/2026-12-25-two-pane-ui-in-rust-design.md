@@ -39,7 +39,7 @@ crates/
 - `unsafe` dilarang di `precisio-core` (`#![forbid(unsafe_code)]`).
 - API Windows lewat `windows-sys` (deklarasi mentah, tanpa pembungkus). Tidak ada framework UI.
 - Target `x86_64-pc-windows-msvc`, CRT statis, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
-- Kode C# di `src/` dan `tests/` tetap ada sebagai acuan sampai versi Rust setara. Menghapusnya adalah langkah terakhir dan menunggu persetujuan pemilik.
+- Kode C# di `src/` dan `tests/` dihapus setelah versi Rust setara, dengan persetujuan pemilik (25 Desember 2026). Commit terakhirnya `308e694`.
 - Tes C# dipindah bersama kodenya. Tes perilaku yang sama harus lulus di Rust sebelum bagiannya dianggap selesai.
 - Perekam menyimpan kejadian mentah dulu. Tidak ada jeda pembersih memori seperti di C# (terukur sampai sekitar 10 ms).
 

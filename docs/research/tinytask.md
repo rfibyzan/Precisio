@@ -63,7 +63,7 @@ TinyTask tidak memakai hook. Ia **mengambil sampel** keadaan keyboard dan mouse 
 | Tidak DPI-aware (17) | `PerMonitorV2` | Ya |
 | Event playback tak bertanda (18) | Tanda di `dwExtraInfo`, diabaikan oleh recorder | Ya |
 
-## Kasus uji yang diturunkan (`Precisio.Core.Tests`, dengan `IClock` palsu)
+## Kasus uji yang diturunkan (tes di `precisio-core`, dengan jam palsu)
 
 - Dua tombol berubah di milidetik yang sama → keduanya tercatat dan urutannya terjaga.
 - Klik dengan durasi tekan 1 ms → tercatat sebagai down dan up.
