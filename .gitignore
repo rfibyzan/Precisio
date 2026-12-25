@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 
 # *.app (macOS bundles) also matches the Precisio.App folder on case-insensitive Windows
 !src/Precisio.App/
+
+# Rust build output
+/target/

@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Draws Precisio's logo into src/Precisio.App/Resources/Precisio.ico.
+    Draws Precisio's logo into crates/precisio/resources/Precisio.ico.
 
 .DESCRIPTION
-    The same shape as the title bar's logo (src/Precisio.App/Ui/Logo.cs), in units of a 256-unit square: a blue tile, a
+    The same shape as the title bar's logo (draw_logo in crates/precisio/src/ui/icons.rs), in units of a 256-unit square: a blue tile, a
     "P" with a square corner and an open bowl, and a target's dot inside the bowl. Every edge of the "P" is rounded to
     whole pixels, so its strokes stay sharp at 16 px.
 
@@ -14,7 +14,7 @@
     Also writes each size over a light and a dark background into this folder, to look at.
 #>
 param(
-    [string]$Output = (Join-Path $PSScriptRoot '..\..\src\Precisio.App\Resources\Precisio.ico'),
+    [string]$Output = (Join-Path $PSScriptRoot '..\..\crates\precisio\resources\Precisio.ico'),
     [string]$Preview
 )
 
